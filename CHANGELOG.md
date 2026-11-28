@@ -1,5 +1,20 @@
 # openchamber-antigravity
 
+## 0.2.0
+
+### Minor Changes
+
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.6.2`:
+  - Conversations survive OpenCode and `agy` restarts (`session/resume`).
+  - `agy acp` closes automatically after 10 minutes of inactivity and restarts transparently on the next turn.
+  - Multi-step turns cap reported usage to the actual context window occupancy while preserving the prompt cache hit
+    ratio.
+
+### Patch Changes
+
+- Expanded the test suite to 100% coverage across every source file, enforced in `pnpm ready`, and added a coverage
+  badge to the README.
+
 ## 0.1.1
 
 ### Patch Changes
