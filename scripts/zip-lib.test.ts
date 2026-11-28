@@ -1,6 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { ZIP_LIMITS, bundledPluginManifest, limitViolations, readPackage } from './zip-lib.ts';
+import { ZIP_LIMITS, buildZip, bundledPluginManifest, limitViolations, packageFiles, readPackage } from './zip-lib.ts';
 
 describe('limitViolations', () => {
   it('is empty for an archive inside every limit, at the limit included', () => {
@@ -44,5 +49,33 @@ describe('bundledPluginManifest', () => {
         './server': './index.js',
       },
     });
+  });
+});
+
+describe('packageFiles and buildZip', () => {
+  it('collects root and dist files while skipping older zips, and builds a deterministic archive', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'antigravity-zip-lib-'));
+
+    try {
+      await mkdir(join(root, 'dist', 'service'), { recursive: true });
+      await writeFile(join(root, 'package.json'), '{"name":"x"}');
+      await writeFile(join(root, 'README.md'), '# hi');
+      await writeFile(join(root, 'LICENSE'), 'MIT');
+      await writeFile(join(root, 'dist', 'service', 'index.js'), 'export {};');
+      await writeFile(join(root, 'dist', 'old.zip'), 'ignored');
+
+      const files = await packageFiles(root);
+
+      expect(files).toEqual(['LICENSE', 'README.md', 'dist/service/index.js', 'package.json']);
+
+      const built = await buildZip(root, files);
+
+      expect(built.size.files).toBe(4);
+      expect(built.size.compressedBytes).toBe(built.bytes.byteLength);
+      expect(built.size.uncompressedBytes).toBeGreaterThan(0);
+      expect(Object.keys(unzipSync(built.bytes)).toSorted()).toEqual(files);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

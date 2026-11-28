@@ -1,3 +1,6 @@
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+
 import { QUOTA_PROVIDER_PATH } from '@openchamber/sdk';
 import { quotaProviderSchemasV1 } from '@openchamber/sdk/schemas';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
@@ -141,5 +144,20 @@ describe('createService', () => {
     const response = await fetch(`http://127.0.0.1:${port}/health`, { headers: { Authorization: 'Bearer ' } });
 
     expect(response.status).toBe(401);
+  });
+
+  it('answers 404 when a request arrives without a url', () => {
+    const server = createService({ token: TOKEN, readCard: () => Promise.resolve(CARD) });
+    const request = new IncomingMessage(new Socket());
+
+    request.headers.authorization = `Bearer ${TOKEN}`;
+    request.method = 'GET';
+    request.url = undefined;
+
+    const response = new ServerResponse(request);
+
+    server.emit('request', request, response);
+
+    expect(response.statusCode).toBe(404);
   });
 });

@@ -3,6 +3,7 @@
 [![release](https://img.shields.io/github/v/release/JoseGalRe/openchamber-extension-antigravity?label=release)](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases/latest)
 [![npm](https://img.shields.io/npm/v/@josegalre/openchamber-extension-antigravity?label=npm)](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity)
 [![tests](https://img.shields.io/github/actions/workflow/status/JoseGalRe/openchamber-extension-antigravity/publish.yml?label=tests)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
+[![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
 [![license](https://img.shields.io/github/license/JoseGalRe/openchamber-extension-antigravity)](LICENSE)
 
 An OpenChamber extension for Google Antigravity: it adds the Antigravity provider to OpenCode through
@@ -27,7 +28,7 @@ the plugin from npm.
 
 If `@josegalre/opencode-plugin-antigravity-acp` is already in your `opencode.json`, OpenCode keeps that one and reports
 the extension's copy as a duplicate plugin id: remove one of the two. The extension's copy runs `agy` from OpenCode's
-`PATH` with no plugin options; to set `command`, `args` or `autoCompact`, use the npm package with options instead.
+`PATH` with no plugin options; to set `command`, `args`, `autoCompact` or `idleTimeout`, use the npm package with options instead.
 
 ## The Usage card
 

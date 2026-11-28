@@ -139,6 +139,10 @@ describe('createUsageReader', () => {
       '/help': [HELP],
       '/usage': [
         { kind: 'exited', code: 1, stdout: '', stderr: 'AGY_ERROR: {"short_error":"not signed in"}\n' },
+        { kind: 'exited', code: 1, stdout: '', stderr: 'AGY_ERROR: {"other":1}\n' },
+        { kind: 'exited', code: 1, stdout: '', stderr: 'AGY_ERROR: not-json\n' },
+        { kind: 'exited', code: 2, stdout: '', stderr: '' },
+        { kind: 'exited', code: 0, stdout: JSON.stringify({ status: 'ERROR', response: 'auth expired' }), stderr: '' },
         { kind: 'timeout' },
         { kind: 'exited', code: 1, stdout: 'Segmentation fault', stderr: '' },
         USAGE,
@@ -146,6 +150,22 @@ describe('createUsageReader', () => {
     });
 
     await expect(read()).resolves.toEqual({ ok: false, installed: true, error: 'agy failed on /usage: not signed in' });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: {"other":1}' });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: not-json' });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: exit code 2' });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: auth expired' });
 
     clock.now += READING_TTL_MS;
 
@@ -158,7 +178,7 @@ describe('createUsageReader', () => {
     clock.now += READING_TTL_MS;
 
     await expect(read()).resolves.toMatchObject({ ok: true });
-    expect(asked).toEqual(['/help', '/usage', '/usage', '/usage', '/usage']);
+    expect(asked).toEqual(['/help', '/usage', '/usage', '/usage', '/usage', '/usage', '/usage', '/usage', '/usage']);
   });
 
   it('says when agy is missing, or answers in a shape it does not know', async () => {
