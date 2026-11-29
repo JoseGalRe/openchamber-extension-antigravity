@@ -44,7 +44,7 @@
     "release": "node scripts/release.ts"
   },
   "devDependencies": {
-    "@josegalre/opencode-plugin-antigravity-acp": "0.6.2",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.7.0",
     "@openchamber/sdk": "2.7.3",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.1",
@@ -88,7 +88,10 @@
       "quota": {
         "providers": []
       },
-      "opencodePlugin": "dist/plugin"
+      "opencodePlugin": "dist/plugin",
+      "providerLogos": {
+        "antigravity": "dist/icon.svg"
+      }
     }
   }
 }

@@ -96,7 +96,7 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
       throw new Error(parsed.message);
     }
 
-    const { panel, service, quota, opencodePlugin } = parsed.manifest.contributes;
+    const { panel, service, quota, opencodePlugin, providerLogos } = parsed.manifest.contributes;
 
     expect(parsed.version).toBe(version);
     expect(`ext-${panel.id}`.length).toBeLessThanOrEqual(28);
@@ -105,6 +105,7 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(text('dist/service/index.js')).toContain('createServer');
     expect(quota?.providers).toEqual([]);
     expect(opencodePlugin).toBe('dist/plugin');
+    expect(providerLogos).toEqual({ antigravity: 'dist/icon.svg' });
   });
 
   it('carries the published plugin byte for byte, with a manifest OpenCode resolves', () => {

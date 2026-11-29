@@ -14,8 +14,8 @@ importers:
         version: runtime:26.13.1
     devDependencies:
       '@josegalre/opencode-plugin-antigravity-acp':
-        specifier: 0.6.2
-        version: 0.6.2
+        specifier: 0.7.0
+        version: 0.7.0
       '@openchamber/sdk':
         specifier: 2.7.3
         version: 2.7.3
@@ -306,8 +306,8 @@ packages:
     resolution: {integrity: sha512-Uu02E4n52vivBApl8kLh16+9F6VMNIZheU3G44yg7yZoXyh1R7qtwvyTWtvBfuV091ENSh85EirI4ws4kmJudg==}
     engines: {node: '>=22.18.0'}
 
-  '@josegalre/opencode-plugin-antigravity-acp@0.6.2':
-    resolution: {integrity: sha512-P83u3cBYa4s9mgZPibiGfdse+FiDhrUC6PReU3BC4RLwFvMvZrO15vPw1044q27yOgGjNVWvK3NLSBcWdslOgg==}
+  '@josegalre/opencode-plugin-antigravity-acp@0.7.0':
+    resolution: {integrity: sha512-6YLDS8QTKeS0CqAwwbi+urgw5AsdHgyeHBNCp4z1WvQ4kxs7lPGeAzfi29il7++SO7sYpBLQtJnbhaeRyxdjcA==}
     engines: {node: '>=26.13.1', pnpm: '>=12.16.1'}
 
   '@jridgewell/resolve-uri@3.1.3':
@@ -1774,7 +1774,7 @@ snapshots:
 
   '@cspell/url@10.5.2': {}
 
-  '@josegalre/opencode-plugin-antigravity-acp@0.6.2':
+  '@josegalre/opencode-plugin-antigravity-acp@0.7.0':
     dependencies:
       node: runtime:26.13.1
 
