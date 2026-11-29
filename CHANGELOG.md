@@ -1,5 +1,14 @@
 # openchamber-antigravity
 
+## 0.3.0
+
+### Minor Changes
+
+- Added `contributes.providerLogos` so OpenChamber shows the Antigravity icon in the model picker and chat composer
+  footer.
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.7.0`, syncing session titles from the
+  short titles `agy acp` generates automatically without sending extra prompts or overwriting manual renames.
+
 ## 0.2.0
 
 ### Minor Changes
