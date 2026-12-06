@@ -44,13 +44,13 @@
     "release": "node scripts/release.ts"
   },
   "devDependencies": {
-    "@josegalre/opencode-plugin-antigravity-acp": "0.7.0",
-    "@openchamber/sdk": "2.7.3",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.8.0",
+    "@openchamber/sdk": "2.9.0",
     "@types/node": "26.6.11",
-    "@vitest/coverage-v8": "5.1.1",
-    "cspell": "10.5.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "cspell": "10.7.0",
     "fflate": "0.8.3",
-    "vite-plus": "1.8.0",
+    "vite-plus": "1.9.0",
     "zod": "4.6.7"
   },
   "engines": {
@@ -58,7 +58,7 @@
     "pnpm": ">=12.16.1",
     "runtime": {
       "name": "node",
-      "version": "26.13.1",
+      "version": "26.14.0",
       "onFail": "download"
     }
   },

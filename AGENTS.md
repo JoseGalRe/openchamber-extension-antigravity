@@ -119,8 +119,10 @@ The plugin's AGENTS.md (_Code format_) is the reference; in short:
   `quota.providers: []` because no credential comes from OpenCode.
 - A panel with no `entry` is valid when the service provides a role (`provides: ["quota"]`): no rail icon.
 - `contributes.opencodePlugin` is a folder inside the package. OpenCode finds its entry by `exports` beside `name` and
-  loads it with nothing installed. OpenChamber passes the plugin no options. With the npm package also in
-  `opencode.json`, OpenCode keeps the first plugin of the id and reports the other as a duplicate.
+  loads it with nothing installed. OpenChamber passes the plugin no options, through `OPENCODE_CONFIG_CONTENT`.
+  OpenCode runs only the first plugin of an id and reports the other as a duplicate; checked on OpenCode 2.4.5, the
+  global config and the global plugins folder come before `OPENCODE_CONFIG`, which comes before
+  `OPENCODE_CONFIG_CONTENT` and the project's config, so a copy the user installed there wins over the extension's.
 - The service inherits only PATH, HOME, temp and locale from the host, and stops after 10 minutes without calls.
 - A failed card (`ok: false`) keeps OpenChamber's last sample; `configured: false` shows the card as not configured.
 

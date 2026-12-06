@@ -26,9 +26,13 @@ OpenChamber then lists the plugin in the OpenCode config it manages, and the `an
 model picker. For an OpenCode that OpenChamber did not start, use OpenChamber's **Add to global config**, or install
 the plugin from npm.
 
-If `@josegalre/opencode-plugin-antigravity-acp` is already in your `opencode.json`, OpenCode keeps that one and reports
-the extension's copy as a duplicate plugin id: remove one of the two. The extension's copy runs `agy` from OpenCode's
-`PATH` with no plugin options; to set `command`, `args`, `autoCompact` or `idleTimeout`, use the npm package with options instead.
+The plugin passes OpenCode's tools to `agy` through a small MCP server that `agy` starts with `node`, so Node.js must
+be on the `PATH` OpenCode runs with; without it `agy` still answers, with no OpenCode tools.
+
+If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode.json` or in
+`~/.config/opencode/plugins/`, OpenCode runs that copy and skips the extension's as a duplicate plugin id: keep one of
+the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin's default options; to set any of them
+(`command`, `idleTimeout`, `excludeTools`, `models`…), list the npm package with options in your global config instead.
 
 ## The Usage card
 
