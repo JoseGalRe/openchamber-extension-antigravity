@@ -1,5 +1,24 @@
 # openchamber-antigravity
 
+## 0.4.0
+
+### Minor Changes
+
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.8.0`:
+  - OpenCode's tools (skills, questions, subagents, Code Mode's `execute`, tools of other plugins and MCP servers) now
+    reach Antigravity inside `agy`'s own loop, through an MCP server named `opencode`. OpenCode runs each call under
+    your permission rules and shows it in its UI. The server is started with `node`, so Node.js must be on the `PATH`
+    OpenCode runs with.
+  - New plugin options `toolsPrompt`, `catalogLimit`, `excludeTools` and `models`; the extension's copy runs with the
+    defaults (Gemini models only), so set them through the npm package in your global config.
+  - Supports OpenCode 2.4.5.
+- Built against `@openchamber/sdk` 2.9.0; it still runs on OpenChamber 2.7.0 or later.
+
+### Patch Changes
+
+- The README explains which copy of the plugin runs when it is also installed in your global OpenCode config.
+- Development: Vite+ 1.9.0, cspell 10.7.0, `@vitest/coverage-v8` 5.1.2 and Node 26.14.0 in CI.
+
 ## 0.3.0
 
 ### Minor Changes
