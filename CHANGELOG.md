@@ -1,5 +1,15 @@
 # openchamber-antigravity
 
+## 0.5.0
+
+### Minor Changes
+
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.9.0`:
+  - Conversations you are not using no longer keep their `opencode` MCP server running: a conversation with no turn
+    for 10 minutes is closed on its own while `agy` keeps running, and its next turn resumes it where it left off.
+  - Deleting a session in OpenCode closes its Antigravity conversation at once, ends a turn still waiting on a tool,
+    and forgets the saved conversation.
+
 ## 0.4.0
 
 ### Minor Changes
