@@ -1,5 +1,23 @@
 # openchamber-antigravity
 
+## 0.6.0
+
+### Minor Changes
+
+- The Usage card also shows the Claude and GPT models' quota when `agy` reports it: their 5-hour and weekly windows
+  appear under **Model quotas**, below the Gemini windows. Those models run only with the plugin's `"models": "all"`.
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.10.0`:
+  - PDFs, audio and video up to 20 MB go in the prompt itself with `agy` 1.5.27 or later, and Antigravity models accept
+    audio and video attachments.
+  - Forking a whole `antigravity` session in OpenCode continues `agy`'s conversation in the fork.
+  - The `antigravity` RPC's `usage` method answers the quota `agy usage` reports.
+  - With `agy` 1.5.26 or later the model sees OpenCode's tools by name and description again.
+
+### Patch Changes
+
+- The Usage card works again with `agy` 1.5.27: a Claude and GPT window not used yet comes without a reset time, and
+  every read failed with "agy answered /usage in a shape this extension does not know."
+
 ## 0.5.0
 
 ### Minor Changes
