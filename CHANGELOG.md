@@ -1,5 +1,14 @@
 # openchamber-antigravity
 
+## 0.7.0
+
+### Minor Changes
+
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.11.0`: audio and video attached in
+  OpenCode now reach Antigravity, read back from the message OpenCode stored. In OpenChamber they still do not:
+  OpenChamber sends audio and video as a note naming the saved file, which `agy` cannot open as media. The 0.6.0
+  notes said audio and video went in the prompt; they did not reach `agy` in that version.
+
 ## 0.6.0
 
 ### Minor Changes
