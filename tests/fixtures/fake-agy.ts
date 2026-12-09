@@ -23,6 +23,27 @@ const USAGE = {
         },
       ],
     },
+    {
+      /**
+       * As agy 1.5.27 lists a group not used yet: no `reset_time`.
+       */
+      name: 'Claude and GPT models',
+      description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5',
+      buckets: [
+        {
+          id: '3p-weekly',
+          name: 'Weekly Limit Remaining',
+          window: 'weekly',
+          remaining_fraction: 1,
+        },
+        {
+          id: '3p-5h',
+          name: 'Five Hour Limit Remaining',
+          window: '5h',
+          remaining_fraction: 1,
+        },
+      ],
+    },
   ],
 };
 

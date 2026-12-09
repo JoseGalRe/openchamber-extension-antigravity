@@ -41,7 +41,7 @@ const usageDataSchema = z.object({
           id: z.string(),
           window: z.string(),
           remaining_fraction: z.number(),
-          reset_time: z.string(),
+          reset_time: z.optional(z.string()),
         }),
       ),
     }),

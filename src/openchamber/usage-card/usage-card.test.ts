@@ -5,24 +5,26 @@ import { failedCard, usageCard } from './usage-card.ts';
 
 import type { UsageGroup } from '../../agy/usage/usage.types.ts';
 
+const GEMINI: UsageGroup = {
+  name: 'Gemini Models',
+  buckets: [
+    {
+      id: 'gemini-weekly',
+      window: 'weekly',
+      remaining_fraction: 0.9905038475990295,
+      reset_time: '2026-12-02T02:20:23Z',
+    },
+    {
+      id: 'gemini-5h',
+      window: '5h',
+      remaining_fraction: 0.9668623805046082,
+      reset_time: '2026-11-25T20:26:43Z',
+    },
+  ],
+};
+
 const GROUPS: UsageGroup[] = [
-  {
-    name: 'Gemini Models',
-    buckets: [
-      {
-        id: 'gemini-weekly',
-        window: 'weekly',
-        remaining_fraction: 0.9905038475990295,
-        reset_time: '2026-12-02T02:20:23Z',
-      },
-      {
-        id: 'gemini-5h',
-        window: '5h',
-        remaining_fraction: 0.9668623805046082,
-        reset_time: '2026-11-25T20:26:43Z',
-      },
-    ],
-  },
+  GEMINI,
   {
     name: 'Claude and GPT models',
     buckets: [
@@ -46,7 +48,7 @@ function expectParses(card: unknown): void {
 }
 
 describe('usageCard', () => {
-  it('shows the Gemini group’s 5-hour and weekly windows only', () => {
+  it('shows the Gemini group’s 5-hour and weekly windows, and the other groups under model quotas', () => {
     const card = usageCard({ ok: true, groups: GROUPS });
 
     expectParses(card);
@@ -67,8 +69,72 @@ describe('usageCard', () => {
             resetAt: Date.parse('2026-12-02T02:20:23Z'),
           },
         },
+        models: {
+          'Claude and GPT models (5h)': {
+            windows: {
+              '5h': {
+                usedPercent: 90,
+                windowSeconds: 18_000,
+                resetAt: Date.parse('2026-11-25T20:00:00Z'),
+              },
+            },
+          },
+        },
       },
     });
+  });
+
+  it('shows the Claude and GPT group as agy 1.5.27 lists it, with no reset on a window not used yet', () => {
+    const card = usageCard({
+      ok: true,
+      groups: [
+        GEMINI,
+        {
+          name: 'Claude and GPT models',
+          buckets: [
+            { id: '3p-weekly', window: 'weekly', remaining_fraction: 1 },
+            { id: '3p-5h', window: '5h', remaining_fraction: 0.75 },
+          ],
+        },
+      ],
+    });
+
+    expectParses(card);
+    expect(card.usage?.models).toEqual({
+      'Claude and GPT models (5h)': {
+        windows: {
+          '5h': {
+            usedPercent: 25,
+            windowSeconds: 18_000,
+            resetAt: null,
+          },
+        },
+      },
+      'Claude and GPT models (weekly)': {
+        windows: {
+          weekly: {
+            usedPercent: 0,
+            windowSeconds: 604_800,
+            resetAt: null,
+          },
+        },
+      },
+    });
+  });
+
+  it('leaves model quotas out when only the Gemini group is listed, and keeps them within OpenChamber’s limit', () => {
+    const others: UsageGroup[] = Array.from({ length: 40 }, (_, index) => ({
+      name: `Group ${index}`,
+      buckets: [
+        { id: `other-${index}-5h`, window: '5h', remaining_fraction: 1 },
+        { id: `other-${index}-weekly`, window: 'weekly', remaining_fraction: 1 },
+      ],
+    }));
+    const many = usageCard({ ok: true, groups: [GEMINI, ...others] });
+
+    expectParses(many);
+    expect(Object.keys(many.usage?.models ?? {})).toHaveLength(64);
+    expect(usageCard({ ok: true, groups: [GEMINI] }).usage).not.toHaveProperty('models');
   });
 
   it('gives a window not used yet no reset, and keeps percentages between 0 and 100', () => {

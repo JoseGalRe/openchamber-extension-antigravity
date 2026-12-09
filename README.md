@@ -8,7 +8,7 @@
 
 An OpenChamber extension for Google Antigravity: it adds the Antigravity provider to OpenCode through
 [`@josegalre/opencode-plugin-antigravity-acp`](https://www.npmjs.com/package/@josegalre/opencode-plugin-antigravity-acp),
-and shows how much of your Gemini quota is left on OpenChamber's Usage page.
+and shows how much of your Antigravity quota is left on OpenChamber's Usage page.
 
 > This is an independent community project. It is not affiliated with, endorsed by or sponsored by Google.
 > Antigravity and Gemini are trademarks of Google LLC.
@@ -37,7 +37,8 @@ the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin'
 ## The Usage card
 
 **Settings → Usage** shows an **Antigravity** card with the Gemini models' **5h** and **weekly** windows: how much of
-each is used, and when it resets. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
+each is used, and when it resets. When `agy` also reports the Claude and GPT models' quota, its **5h** and **weekly**
+windows show under **Model quotas** on the same card. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
 phone and the desktop tray.
 
 The extension's service reads the quota by running `agy --print /usage --output-format json`, the same `/usage` you

@@ -212,7 +212,10 @@ describe('createUsageReader', () => {
       run: (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, env),
     });
 
-    await expect(read()).resolves.toMatchObject({ ok: true, groups: [{ name: 'Gemini Models' }] });
+    await expect(read()).resolves.toMatchObject({
+      ok: true,
+      groups: [{ name: 'Gemini Models' }, { name: 'Claude and GPT models', buckets: [{ id: '3p-weekly' }, { id: '3p-5h' }] }],
+    });
 
     await rm(folder, { recursive: true, force: true });
   });

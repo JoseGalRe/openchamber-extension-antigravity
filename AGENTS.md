@@ -1,7 +1,7 @@
 # openchamber-extension-antigravity
 
 An OpenChamber extension for Google Antigravity. It carries the published OpenCode plugin
-`@josegalre/opencode-plugin-antigravity-acp` into the OpenCode that OpenChamber starts, and shows the Gemini quota on
+`@josegalre/opencode-plugin-antigravity-acp` into the OpenCode that OpenChamber starts, and shows the Antigravity quota on
 OpenChamber's Usage page from a local service that runs the official `agy` CLI. It ships as a ZIP installed from
 Settings → Extensions, and has no frame: no panel page, rail icon or status section.
 
@@ -26,8 +26,11 @@ this file repeats what this repository needs and adds what is its own.
   manages (`contributes.opencodePlugin`) without options, so the plugin runs with its defaults (`agy` on OpenCode's
   `PATH`, no extra flags). A wrapper that passes saved options was rejected: our code between OpenCode and the
   published plugin, for options the defaults cover.
-- **The Gemini group only.** The plugin offers Gemini models only, so the Usage card shows the Gemini group's `5h` and
-  `weekly` windows (the group whose bucket ids start with `gemini-`) and nothing else.
+- **Gemini on the card, the other groups as model quotas** (decided 2026-12-09). The card's windows are the Gemini
+  group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`); without it the card fails. Every other
+  group `/usage` lists (Claude and GPT, which the plugin runs with `"models": "all"`) goes in `usage.models`, one entry
+  per window named `<group name> (<window>)`, since OpenChamber shows a model's first window only. A group `/usage`
+  does not list is not shown.
 
 ## Layout
 
@@ -43,7 +46,8 @@ its `*.types.ts` and its `*.test.ts`. Nothing but `src/index.ts` sits directly i
 - `src/openchamber/usage-card/`: the reading as OpenChamber's usage card (`QuotaProviderUsageData`).
 - `src/openchamber/service/`: the HTTP server on OpenChamber's service contract: the bearer token, `GET /health` and
   `POST /quota`.
-- `tests/fixtures/fake-agy.ts`: a stand-in for `agy` 1.5.17's print mode, run through a `#!/bin/sh` `agy` the tests
+- `tests/fixtures/fake-agy.ts`: a stand-in for `agy`'s print mode (its `/usage` lists the Claude and GPT group as 1.5.27
+  does), run through a `#!/bin/sh` `agy` the tests
   write in a temporary folder. `FAKE_AGY` picks how it behaves (`ok`, `no-usage`, `turn`, `slow`, `error`);
   `FAKE_AGY_LOG` records its arguments. Tests never run the real `agy`.
 - `scripts/zip.ts`: copies the plugin into `dist/plugin/` and the icon, then writes the ZIP; `zip-lib.ts` holds its
@@ -132,8 +136,9 @@ The plugin's AGENTS.md (_Code format_) is the reference; in short:
   { name, data } }` for a slash command, with zero tokens, in about three seconds. Without `command`, it ran a model
   turn.
 - `/usage`'s `data.groups[]` has `name`, `description` and `buckets[]` of `{ id, name, description?, window: "5h" |
-  "weekly", remaining_fraction, reset_time }`; the Gemini group's bucket ids start with `gemini-`, the Claude and GPT
-  group's with `3p-`. A window not used yet resets at `1970-01-01T00:00:00Z`.
+  "weekly", remaining_fraction, reset_time? }`; the Gemini group's bucket ids start with `gemini-`, the Claude and GPT
+  group's with `3p-`. A window not used yet resets at `1970-01-01T00:00:00Z`. On 1.5.27 (2026-12-09) a Claude and
+  GPT window not used yet has no `reset_time` at all; the 0.5.0 schema required it and failed every read.
 - `/help` lists `commands[]` with `name`; `/credits` answers `{ remaining_credits, upgrade_uri }`; `/model` the default
   model.
 - A failure prints `AGY_ERROR: {"short_error": …, "status": …}` on stderr.

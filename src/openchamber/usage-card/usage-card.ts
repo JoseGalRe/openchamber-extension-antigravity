@@ -1,8 +1,8 @@
-import { QUOTA_PROVIDER_ERROR_MESSAGE_MAX } from '@openchamber/sdk';
+import { QUOTA_PROVIDER_ERROR_MESSAGE_MAX, QUOTA_PROVIDER_MODELS_MAX, QUOTA_PROVIDER_NAME_MAX } from '@openchamber/sdk';
 
 import type { UsageBucket, UsageGroup, UsageReading } from '../../agy/usage/usage.types.ts';
 import type { UsageCardWindow } from './usage-card.types.ts';
-import type { QuotaProviderUsageData, QuotaProviderWindow } from '@openchamber/sdk';
+import type { QuotaProviderUsage, QuotaProviderUsageData, QuotaProviderWindow } from '@openchamber/sdk';
 
 /**
  * The windows the card shows, in order.
@@ -22,7 +22,7 @@ const WINDOWS: readonly UsageCardWindow[] = [
 
 function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
   const used = Math.min(100, Math.max(0, (1 - bucket.remaining_fraction) * 100));
-  const reset = Date.parse(bucket.reset_time);
+  const reset = Date.parse(bucket.reset_time ?? '');
 
   return {
     usedPercent: Math.round(used * 10) / 10,
@@ -33,6 +33,44 @@ function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
 
 function isGeminiGroup(group: UsageGroup): boolean {
   return group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
+}
+
+function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
+  const windows: Record<string, QuotaProviderWindow> = {};
+
+  for (const { key, window, seconds } of WINDOWS) {
+    const bucket = group.buckets.find((candidate) => candidate.window === window);
+
+    if (bucket) {
+      windows[key] = toWindow(bucket, seconds);
+    }
+  }
+
+  return windows;
+}
+
+/**
+ * The other Model groups `/usage` lists (Claude and GPT), one entry per window: OpenChamber shows a model's first
+ * window only, so each window is its own entry, named after the group and the window.
+ */
+function otherGroups(groups: readonly UsageGroup[]): NonNullable<QuotaProviderUsage['models']> {
+  const models: NonNullable<QuotaProviderUsage['models']> = {};
+
+  for (const group of groups) {
+    if (isGeminiGroup(group)) {
+      continue;
+    }
+
+    for (const [key, window] of Object.entries(windowsOf(group))) {
+      const name = `${group.name} (${key})`.slice(0, QUOTA_PROVIDER_NAME_MAX);
+
+      if (Object.keys(models).length < QUOTA_PROVIDER_MODELS_MAX) {
+        models[name] = { windows: { [key]: window } };
+      }
+    }
+  }
+
+  return models;
 }
 
 /**
@@ -48,8 +86,9 @@ export function failedCard(error: string, configured = true): QuotaProviderUsage
 }
 
 /**
- * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows. The plugin offers Gemini models
- * only, so the other groups stay off the card. A window not used yet has no reset.
+ * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, and each other
+ * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) under the card's model quotas. A window not
+ * used yet has no reset.
  *
  * @param reading What the usage read found out.
  *
@@ -66,19 +105,14 @@ export function usageCard(reading: UsageReading): QuotaProviderUsageData {
     return failedCard("agy's /usage has no Gemini group.");
   }
 
-  const windows: Record<string, QuotaProviderWindow> = {};
-
-  for (const { key, window, seconds } of WINDOWS) {
-    const bucket = group.buckets.find((candidate) => candidate.window === window);
-
-    if (bucket) {
-      windows[key] = toWindow(bucket, seconds);
-    }
-  }
+  const windows = windowsOf(group);
 
   if (Object.keys(windows).length === 0) {
     return failedCard("agy's /usage has no Gemini windows.");
   }
 
-  return { ok: true, configured: true, planLabel: 'Gemini models', usage: { windows } };
+  const models = otherGroups(reading.groups);
+  const usage: QuotaProviderUsage = Object.keys(models).length > 0 ? { windows, models } : { windows };
+
+  return { ok: true, configured: true, planLabel: 'Gemini models', usage };
 }

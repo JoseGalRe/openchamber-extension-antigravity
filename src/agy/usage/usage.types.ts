@@ -17,9 +17,10 @@ export type UsageBucket = {
    */
   readonly remaining_fraction: number;
   /**
-   * When the window resets, as an ISO 8601 time. A window not used yet resets at `1970-01-01T00:00:00Z`.
+   * When the window resets, as an ISO 8601 time. A window not used yet resets at `1970-01-01T00:00:00Z`, or has no
+   * `reset_time` at all (the Claude and GPT group on agy 1.5.27).
    */
-  readonly reset_time: string;
+  readonly reset_time?: string | undefined;
 };
 
 /**
