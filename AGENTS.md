@@ -29,8 +29,8 @@ this file repeats what this repository needs and adds what is its own.
 - **Gemini on the card, the other groups as model quotas** (decided 2026-12-09). The card's windows are the Gemini
   group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`); without it the card fails. Every other
   group `/usage` lists (Claude and GPT, which the plugin runs with `"models": "all"`) goes in `usage.models`, one entry
-  per window named `<group name> (<window>)`, since OpenChamber shows a model's first window only. A group `/usage`
-  does not list is not shown.
+  per window named `Others (<window>)`, since OpenChamber shows a model's first window only; a second group with the
+  same window keeps `<group name> (<window>)`. A group `/usage` does not list is not shown.
 
 ## Layout
 

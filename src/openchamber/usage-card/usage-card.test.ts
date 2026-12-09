@@ -70,7 +70,7 @@ describe('usageCard', () => {
           },
         },
         models: {
-          'Claude and GPT models (5h)': {
+          'Others (5h)': {
             windows: {
               '5h': {
                 usedPercent: 90,
@@ -84,7 +84,7 @@ describe('usageCard', () => {
     });
   });
 
-  it('shows the Claude and GPT group as agy 1.5.27 lists it, with no reset on a window not used yet', () => {
+  it('shows the Claude and GPT group as agy 1.5.27 lists it, as Others, with no reset on a window not used yet', () => {
     const card = usageCard({
       ok: true,
       groups: [
@@ -100,8 +100,9 @@ describe('usageCard', () => {
     });
 
     expectParses(card);
+
     expect(card.usage?.models).toEqual({
-      'Claude and GPT models (5h)': {
+      'Others (5h)': {
         windows: {
           '5h': {
             usedPercent: 25,
@@ -110,7 +111,7 @@ describe('usageCard', () => {
           },
         },
       },
-      'Claude and GPT models (weekly)': {
+      'Others (weekly)': {
         windows: {
           weekly: {
             usedPercent: 0,
@@ -134,6 +135,7 @@ describe('usageCard', () => {
 
     expectParses(many);
     expect(Object.keys(many.usage?.models ?? {})).toHaveLength(64);
+    expect(Object.keys(many.usage?.models ?? {}).slice(0, 3)).toEqual(['Others (5h)', 'Others (weekly)', 'Group 1 (5h)']);
     expect(usageCard({ ok: true, groups: [GEMINI] }).usage).not.toHaveProperty('models');
   });
 

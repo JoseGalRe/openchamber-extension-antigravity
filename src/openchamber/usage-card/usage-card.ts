@@ -20,6 +20,11 @@ const WINDOWS: readonly UsageCardWindow[] = [
   },
 ];
 
+/**
+ * The name the card gives the windows of the Model groups other than Gemini.
+ */
+const OTHERS = 'Others';
+
 function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
   const used = Math.min(100, Math.max(0, (1 - bucket.remaining_fraction) * 100));
   const reset = Date.parse(bucket.reset_time ?? '');
@@ -51,7 +56,8 @@ function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
 
 /**
  * The other Model groups `/usage` lists (Claude and GPT), one entry per window: OpenChamber shows a model's first
- * window only, so each window is its own entry, named after the group and the window.
+ * window only, so each window is its own entry, named `Others` and the window. A second group with the same window
+ * keeps its own name, so neither is lost.
  */
 function otherGroups(groups: readonly UsageGroup[]): NonNullable<QuotaProviderUsage['models']> {
   const models: NonNullable<QuotaProviderUsage['models']> = {};
@@ -62,7 +68,8 @@ function otherGroups(groups: readonly UsageGroup[]): NonNullable<QuotaProviderUs
     }
 
     for (const [key, window] of Object.entries(windowsOf(group))) {
-      const name = `${group.name} (${key})`.slice(0, QUOTA_PROVIDER_NAME_MAX);
+      const others = `${OTHERS} (${key})`;
+      const name = (Object.hasOwn(models, others) ? `${group.name} (${key})` : others).slice(0, QUOTA_PROVIDER_NAME_MAX);
 
       if (Object.keys(models).length < QUOTA_PROVIDER_MODELS_MAX) {
         models[name] = { windows: { [key]: window } };
@@ -87,7 +94,7 @@ export function failedCard(error: string, configured = true): QuotaProviderUsage
 
 /**
  * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, and each other
- * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) under the card's model quotas. A window not
+ * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) under the card's model quotas, as `Others`. A window not
  * used yet has no reset.
  *
  * @param reading What the usage read found out.
