@@ -1,5 +1,13 @@
 # openchamber-antigravity
 
+## 0.7.1
+
+### Patch Changes
+
+- The Usage card lists the Claude and GPT models' 5-hour and weekly windows as **Others** under **Model quotas**.
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.11.1`: audio and video attached by
+  path in OpenCode (`@clip.mp4`) also reach Antigravity.
+
 ## 0.7.0
 
 ### Minor Changes
