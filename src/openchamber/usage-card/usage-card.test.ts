@@ -48,7 +48,7 @@ function expectParses(card: unknown): void {
 }
 
 describe('usageCard', () => {
-  it('shows the Gemini group’s 5-hour and weekly windows, and the other groups under model quotas', () => {
+  it('shows the Gemini group’s 5-hour and weekly windows, and the other groups as windows of their own', () => {
     const card = usageCard({ ok: true, groups: GROUPS });
 
     expectParses(card);
@@ -58,33 +58,27 @@ describe('usageCard', () => {
       planLabel: 'Gemini models',
       usage: {
         windows: {
-          '5h': {
+          'Gemini (5h)': {
             usedPercent: 3.3,
             windowSeconds: 18_000,
             resetAt: Date.parse('2026-11-25T20:26:43Z'),
           },
-          'weekly': {
+          'Gemini (weekly)': {
             usedPercent: 0.9,
             windowSeconds: 604_800,
             resetAt: Date.parse('2026-12-02T02:20:23Z'),
           },
-        },
-        models: {
           'Others (5h)': {
-            windows: {
-              '5h': {
-                usedPercent: 90,
-                windowSeconds: 18_000,
-                resetAt: Date.parse('2026-11-25T20:00:00Z'),
-              },
-            },
+            usedPercent: 90,
+            windowSeconds: 18_000,
+            resetAt: Date.parse('2026-11-25T20:00:00Z'),
           },
         },
       },
     });
   });
 
-  it('shows the Claude and GPT group as agy 1.5.27 lists it, as Others, with no reset on a window not used yet', () => {
+  it('shows the Claude and GPT group as agy 1.5.27 lists it, as Others, with Unused on a window not used yet', () => {
     const card = usageCard({
       ok: true,
       groups: [
@@ -101,29 +95,16 @@ describe('usageCard', () => {
 
     expectParses(card);
 
-    expect(card.usage?.models).toEqual({
-      'Others (5h)': {
-        windows: {
-          '5h': {
-            usedPercent: 25,
-            windowSeconds: 18_000,
-            resetAt: null,
-          },
-        },
-      },
-      'Others (weekly)': {
-        windows: {
-          weekly: {
-            usedPercent: 0,
-            windowSeconds: 604_800,
-            resetAt: null,
-          },
-        },
-      },
+    expect(card.usage?.windows['Others (5h)']).toEqual({ usedPercent: 25, windowSeconds: 18_000, resetAt: null });
+    expect(card.usage?.windows['Others (weekly)']).toEqual({
+      usedPercent: null,
+      valueLabel: 'Unused',
+      windowSeconds: 604_800,
+      resetAt: null,
     });
   });
 
-  it('leaves model quotas out when only the Gemini group is listed, and keeps them within OpenChamber’s limit', () => {
+  it('keeps the other groups’ windows within OpenChamber’s limit', () => {
     const others: UsageGroup[] = Array.from({ length: 40 }, (_, index) => ({
       name: `Group ${index}`,
       buckets: [
@@ -134,12 +115,12 @@ describe('usageCard', () => {
     const many = usageCard({ ok: true, groups: [GEMINI, ...others] });
 
     expectParses(many);
-    expect(Object.keys(many.usage?.models ?? {})).toHaveLength(64);
-    expect(Object.keys(many.usage?.models ?? {}).slice(0, 3)).toEqual(['Others (5h)', 'Others (weekly)', 'Group 1 (5h)']);
-    expect(usageCard({ ok: true, groups: [GEMINI] }).usage).not.toHaveProperty('models');
+    expect(Object.keys(many.usage?.windows ?? {})).toHaveLength(32);
+    expect(Object.keys(many.usage?.windows ?? {}).slice(0, 3)).toEqual(['Gemini (5h)', 'Gemini (weekly)', 'Others (5h)']);
+    expect(Object.keys(usageCard({ ok: true, groups: [GEMINI] }).usage?.windows ?? {})).toHaveLength(2);
   });
 
-  it('gives a window not used yet no reset, and keeps percentages between 0 and 100', () => {
+  it('shows Unused with no reset on a window not used yet, and keeps percentages between 0 and 100', () => {
     const card = usageCard({
       ok: true,
       groups: [
@@ -154,8 +135,33 @@ describe('usageCard', () => {
     });
 
     expectParses(card);
-    expect(card.usage?.windows['5h']).toMatchObject({ usedPercent: 0, resetAt: null });
-    expect(card.usage?.windows['weekly']).toMatchObject({ usedPercent: 100, resetAt: null });
+    expect(card.usage?.windows['Gemini (5h)']).toEqual({
+      usedPercent: null,
+      valueLabel: 'Unused',
+      windowSeconds: 18_000,
+      resetAt: null,
+    });
+    expect(card.usage?.windows['Gemini (weekly)']).toEqual({ usedPercent: 100, windowSeconds: 604_800, resetAt: null });
+  });
+
+  it('shows Unused on a window with nothing used, even when agy gives it a reset', () => {
+    const card = usageCard({
+      ok: true,
+      groups: [
+        {
+          name: 'Gemini Models',
+          buckets: [{ id: 'gemini-5h', window: '5h', remaining_fraction: 1, reset_time: '2026-11-25T20:26:43Z' }],
+        },
+      ],
+    });
+
+    expectParses(card);
+    expect(card.usage?.windows['Gemini (5h)']).toEqual({
+      usedPercent: null,
+      valueLabel: 'Unused',
+      windowSeconds: 18_000,
+      resetAt: Date.parse('2026-11-25T20:26:43Z'),
+    });
   });
 
   it('fails as a configured card with the reason, or not configured without agy', () => {

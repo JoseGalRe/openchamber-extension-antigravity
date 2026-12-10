@@ -26,11 +26,13 @@ this file repeats what this repository needs and adds what is its own.
   manages (`contributes.opencodePlugin`) without options, so the plugin runs with its defaults (`agy` on OpenCode's
   `PATH`, no extra flags). A wrapper that passes saved options was rejected: our code between OpenCode and the
   published plugin, for options the defaults cover.
-- **Gemini on the card, the other groups as model quotas** (decided 2026-12-09). The card's windows are the Gemini
-  group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`); without it the card fails. Every other
-  group `/usage` lists (Claude and GPT, which the plugin runs with `"models": "all"`) goes in `usage.models`, one entry
-  per window named `Others (<window>)`, since OpenChamber shows a model's first window only; a second group with the
-  same window keeps `<group name> (<window>)`. A group `/usage` does not list is not shown.
+- **Gemini on the card, the other groups as windows too** (decided 2026-12-09, changed 2026-12-10). The card's windows
+  are the Gemini group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`), named `Gemini (5h)` and
+  `Gemini (weekly)`; without it the card fails. Every other group `/usage` lists (Claude and GPT, which the plugin runs
+  with `"models": "all"`) goes in `usage.windows` too, one window per window named `Others (<window>)`; a second group
+  with the same window keeps `<group name> (<window>)`. Windows, not model quotas: OpenChamber shows a model's first
+  window only and puts that window's localized label beside the name, so `Others (5h)` as a model read
+  `Others (5h) · 5 horas`, while a window is shown under its own key. All windows together stay within OpenChamber's 32. A group `/usage` does not list is not shown.
 
 ## Layout
 

@@ -1,8 +1,8 @@
-import { QUOTA_PROVIDER_ERROR_MESSAGE_MAX, QUOTA_PROVIDER_MODELS_MAX, QUOTA_PROVIDER_NAME_MAX } from '@openchamber/sdk';
+import { QUOTA_PROVIDER_ERROR_MESSAGE_MAX, QUOTA_PROVIDER_NAME_MAX, QUOTA_PROVIDER_WINDOWS_MAX } from '@openchamber/sdk';
 
 import type { UsageBucket, UsageGroup, UsageReading } from '../../agy/usage/usage.types.ts';
 import type { UsageCardWindow } from './usage-card.types.ts';
-import type { QuotaProviderUsage, QuotaProviderUsageData, QuotaProviderWindow } from '@openchamber/sdk';
+import type { QuotaProviderUsageData, QuotaProviderWindow } from '@openchamber/sdk';
 
 /**
  * The windows the card shows, in order.
@@ -21,18 +21,34 @@ const WINDOWS: readonly UsageCardWindow[] = [
 ];
 
 /**
+ * The name the card gives the Gemini group's windows.
+ */
+const GEMINI = 'Gemini';
+
+/**
  * The name the card gives the windows of the Model groups other than Gemini.
  */
 const OTHERS = 'Others';
 
+/**
+ * The label a window with no usage shows instead of a percentage: OpenChamber shows `valueLabel` where it would
+ * show the percentage, so a window `agy` has not started says `Unused` rather than `0%`.
+ */
+const UNUSED = 'Unused';
+
 function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
   const used = Math.min(100, Math.max(0, (1 - bucket.remaining_fraction) * 100));
   const reset = Date.parse(bucket.reset_time ?? '');
+  const resetAt = Number.isFinite(reset) && reset > 0 ? reset : null;
+
+  if (used === 0) {
+    return { usedPercent: null, windowSeconds: seconds, resetAt, valueLabel: UNUSED };
+  }
 
   return {
     usedPercent: Math.round(used * 10) / 10,
     windowSeconds: seconds,
-    resetAt: Number.isFinite(reset) && reset > 0 ? reset : null,
+    resetAt,
   };
 }
 
@@ -55,13 +71,15 @@ function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
 }
 
 /**
- * The other Model groups `/usage` lists (Claude and GPT), one entry per window: OpenChamber shows a model's first
- * window only, so each window is its own entry, named `Others` and the window. A second group with the same window
- * keeps its own name, so neither is lost.
+ * Adds the other Model groups `/usage` lists (Claude and GPT) to the card's windows, one window of its own per
+ * window, named `Others` and the window: as a model OpenChamber would show it beside that window's label and repeat
+ * it (`Others (5h) · 5 horas`), while a window is shown under its own key. A second group with the same window keeps
+ * its own name, so neither is lost.
  */
-function otherGroups(groups: readonly UsageGroup[]): NonNullable<QuotaProviderUsage['models']> {
-  const models: NonNullable<QuotaProviderUsage['models']> = {};
-
+function otherWindows(
+  windows: Record<string, QuotaProviderWindow>,
+  groups: readonly UsageGroup[],
+): Record<string, QuotaProviderWindow> {
   for (const group of groups) {
     if (isGeminiGroup(group)) {
       continue;
@@ -69,15 +87,15 @@ function otherGroups(groups: readonly UsageGroup[]): NonNullable<QuotaProviderUs
 
     for (const [key, window] of Object.entries(windowsOf(group))) {
       const others = `${OTHERS} (${key})`;
-      const name = (Object.hasOwn(models, others) ? `${group.name} (${key})` : others).slice(0, QUOTA_PROVIDER_NAME_MAX);
+      const name = (Object.hasOwn(windows, others) ? `${group.name} (${key})` : others).slice(0, QUOTA_PROVIDER_NAME_MAX);
 
-      if (Object.keys(models).length < QUOTA_PROVIDER_MODELS_MAX) {
-        models[name] = { windows: { [key]: window } };
+      if (Object.keys(windows).length < QUOTA_PROVIDER_WINDOWS_MAX) {
+        windows[name] = window;
       }
     }
   }
 
-  return models;
+  return windows;
 }
 
 /**
@@ -93,9 +111,9 @@ export function failedCard(error: string, configured = true): QuotaProviderUsage
 }
 
 /**
- * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, and each other
- * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) under the card's model quotas, as `Others`. A window not
- * used yet has no reset.
+ * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, named `Gemini` and the window, and each other
+ * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) as windows of their own, named `Others` and the window. A window with no
+ * usage yet shows `Unused` instead of a percentage, and has no reset until `agy` starts it.
  *
  * @param reading What the usage read found out.
  *
@@ -112,14 +130,19 @@ export function usageCard(reading: UsageReading): QuotaProviderUsageData {
     return failedCard("agy's /usage has no Gemini group.");
   }
 
-  const windows = windowsOf(group);
+  const gemini = windowsOf(group);
 
-  if (Object.keys(windows).length === 0) {
+  if (Object.keys(gemini).length === 0) {
     return failedCard("agy's /usage has no Gemini windows.");
   }
 
-  const models = otherGroups(reading.groups);
-  const usage: QuotaProviderUsage = Object.keys(models).length > 0 ? { windows, models } : { windows };
+  const windows: Record<string, QuotaProviderWindow> = {};
 
-  return { ok: true, configured: true, planLabel: 'Gemini models', usage };
+  for (const [key, window] of Object.entries(gemini)) {
+    windows[`${GEMINI} (${key})`] = window;
+  }
+
+  otherWindows(windows, reading.groups);
+
+  return { ok: true, configured: true, planLabel: 'Gemini models', usage: { windows } };
 }
