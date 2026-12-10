@@ -1,5 +1,15 @@
 # openchamber-antigravity
 
+## 0.8.0
+
+### Minor Changes
+
+- The Usage card names every window — **Gemini (5h)**, **Gemini (weekly)**, **Others (5h)** and **Others (weekly)** —
+  with no window label repeated beside it, and a window nothing has used yet reads **Unused** instead of 0%.
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.12.0`: OpenCode's terminal UI gains
+  an Antigravity quota view (`/agy-usage`, the command palette and the session sidebar). The extension now bundles
+  the plugin's TUI part too, so the view works from the extension's copy as well.
+
 ## 0.7.1
 
 ### Patch Changes
