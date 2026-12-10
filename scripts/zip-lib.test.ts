@@ -47,6 +47,7 @@ describe('bundledPluginManifest', () => {
       exports: {
         '.': './index.js',
         './server': './index.js',
+        './tui': './tui.js',
       },
     });
   });

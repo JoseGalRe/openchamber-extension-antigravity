@@ -29,6 +29,7 @@ await rm(plugin, { recursive: true, force: true });
 await mkdir(plugin, { recursive: true });
 
 await copyFile(join(pluginRoot, 'dist', 'index.js'), join(plugin, 'index.js'));
+await copyFile(join(pluginRoot, 'dist', 'tui.js'), join(plugin, 'tui.js'));
 await copyFile(join(pluginRoot, 'LICENSE'), join(plugin, 'LICENSE'));
 await writeFile(join(plugin, 'package.json'), `${JSON.stringify(bundledPluginManifest(published), null, 2)}\n`);
 await copyFile(join(ROOT, 'assets', 'icon.svg'), join(ROOT, 'dist', 'icon.svg'));

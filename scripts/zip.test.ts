@@ -114,11 +114,12 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(Buffer.from(files['dist/plugin/index.js'] ?? []).equals(readFileSync(join(pluginRoot, 'dist', 'index.js')))).toBe(
       true,
     );
+    expect(Buffer.from(files['dist/plugin/tui.js'] ?? []).equals(readFileSync(join(pluginRoot, 'dist', 'tui.js')))).toBe(true);
     expect(JSON.parse(text('dist/plugin/package.json'))).toMatchObject({
       name: published?.name,
       version: published?.version,
       type: 'module',
-      exports: { '.': './index.js', './server': './index.js' },
+      exports: { '.': './index.js', './server': './index.js', './tui': './tui.js' },
     });
     expect(text('dist/plugin/LICENSE')).toMatch(/MIT License/);
   });
@@ -134,5 +135,13 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
         imports: [],
       });
     }
+  });
+
+  it('carries a TUI plugin that imports only what the OpenCode TUI provides', () => {
+    const specifiers = [
+      ...text('dist/plugin/tui.js').matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g),
+    ].map((match) => match[1] ?? match[2] ?? '');
+
+    expect([...new Set(specifiers)].toSorted()).toEqual(['@opentui/solid', 'solid-js']);
   });
 });

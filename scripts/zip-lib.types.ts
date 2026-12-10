@@ -76,5 +76,10 @@ export type BundledPluginManifest = {
      * OpenCode's server plugin entry.
      */
     readonly './server': './index.js';
+    /**
+     * OpenCode's TUI plugin entry: the terminal UI loads it by the package name, as the published plugin's
+     * `exports` map it.
+     */
+    readonly './tui': './tui.js';
   };
 };

@@ -129,6 +129,7 @@ export function bundledPluginManifest(published: PublishedPlugin): BundledPlugin
     exports: {
       '.': './index.js',
       './server': './index.js',
+      './tui': './tui.js',
     },
   };
 }

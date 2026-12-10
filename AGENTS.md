@@ -21,11 +21,13 @@ this file repeats what this repository needs and adds what is its own.
   names `usage`. A build that answered either command as a model turn (no `command`, or another `command.name`), or
   whose `/help` timed out or failed (a real `/help` answers at once, offline), is never asked again while the service
   runs. Never run `agy --print` with anything but a slash command its `/help` lists, tests and manual checks included.
-- **The plugin as published** (decided 2026-11-25). The ZIP carries the npm package's `dist/index.js` byte for byte,
-  with its LICENSE, in `dist/plugin/`: no patching, no wrapper. OpenChamber lists that folder in the OpenCode config it
-  manages (`contributes.opencodePlugin`) without options, so the plugin runs with its defaults (`agy` on OpenCode's
-  `PATH`, no extra flags). A wrapper that passes saved options was rejected: our code between OpenCode and the
-  published plugin, for options the defaults cover.
+- **The plugin as published** (decided 2026-11-25; `tui.js` added 2026-12-10). The ZIP carries the npm package's
+  `dist/index.js` and, since plugin 0.12.0, its `dist/tui.js` byte for byte, with its LICENSE, in `dist/plugin/`: no
+  patching, no wrapper. The folder's `package.json` maps `exports` `.` and `./server` to `index.js` and `./tui` to
+  `tui.js`, so OpenCode's server loads the provider and its TUI loads the terminal usage view by the package name.
+  OpenChamber lists that folder in the OpenCode config it manages (`contributes.opencodePlugin`) without options, so
+  the plugin runs with its defaults (`agy` on OpenCode's `PATH`, no extra flags). A wrapper that passes saved options
+  was rejected: our code between OpenCode and the published plugin, for options the defaults cover.
 - **Gemini on the card, the other groups as windows too** (decided 2026-12-09, changed 2026-12-10). The card's windows
   are the Gemini group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`), named `Gemini (5h)` and
   `Gemini (weekly)`; without it the card fails. Every other group `/usage` lists (Claude and GPT, which the plugin runs
