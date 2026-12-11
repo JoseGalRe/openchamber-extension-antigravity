@@ -14,22 +14,24 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 const BODY_MAX = 64 * 1024;
 
 function send(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  response.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
   response.end(JSON.stringify(body));
 }
 
 function readBody(request: IncomingMessage): Promise<string> {
-  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  const { promise, reject, resolve } = Promise.withResolvers<string>();
 
   let body = '';
 
   function onData(text: string): void {
     body += text;
 
-    if (body.length > BODY_MAX) {
-      reject(new Error('The body is too large'));
-      request.destroy();
+    if (body.length <= BODY_MAX) {
+      return;
     }
+
+    reject(new Error('The body is too large'));
+    request.destroy();
   }
 
   request.setEncoding('utf8');
@@ -68,9 +70,9 @@ export function createService(options: ServiceOptions): Server {
     }
 
     try {
-      send(response, 200, { ok: true, data: await options.readCard() });
+      send(response, 200, { data: await options.readCard(), ok: true });
     } catch (error: unknown) {
-      send(response, 200, { ok: true, data: failedCard(`The usage read failed: ${String(error)}`) });
+      send(response, 200, { data: failedCard(`The usage read failed: ${String(error)}`), ok: true });
     }
   }
 
@@ -83,13 +85,13 @@ export function createService(options: ServiceOptions): Server {
 
     const route = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
 
-    if (request.method === 'GET' && route === '/health') {
+    if (route === '/health' && request.method === 'GET') {
       send(response, 200, { ok: true, version: packageJson.version });
 
       return;
     }
 
-    if (request.method === 'POST' && route === QUOTA_PROVIDER_PATH) {
+    if (route === QUOTA_PROVIDER_PATH && request.method === 'POST') {
       void answerUsageRead(request, response);
 
       return;

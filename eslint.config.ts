@@ -1,0 +1,67 @@
+import { antfu } from '@josegalre/code-standards-eslint/antfu';
+import { eslintConfig } from '@josegalre/code-standards-eslint/core';
+import { custom } from '@josegalre/code-standards-eslint/custom';
+import { javascript } from '@josegalre/code-standards-eslint/javascript';
+import { jsdoc } from '@josegalre/code-standards-eslint/jsdoc';
+import { jsonc } from '@josegalre/code-standards-eslint/jsonc';
+import { node } from '@josegalre/code-standards-eslint/node';
+import { others } from '@josegalre/code-standards-eslint/others';
+import { overrides } from '@josegalre/code-standards-eslint/overrides';
+import { perfectionist } from '@josegalre/code-standards-eslint/perfectionist';
+import { promise } from '@josegalre/code-standards-eslint/promise';
+import { regexp } from '@josegalre/code-standards-eslint/regexp';
+import { security } from '@josegalre/code-standards-eslint/security';
+import { setup } from '@josegalre/code-standards-eslint/setup';
+import { sonar } from '@josegalre/code-standards-eslint/sonar';
+import { stylistic } from '@josegalre/code-standards-eslint/stylistic';
+import { typescript } from '@josegalre/code-standards-eslint/typescript';
+import { unicorn } from '@josegalre/code-standards-eslint/unicorn';
+import { yml } from '@josegalre/code-standards-eslint/yml';
+
+export default eslintConfig(
+  setup(),
+  antfu(),
+  javascript(),
+  typescript(),
+  promise(),
+  node(),
+  sonar(),
+  regexp(),
+  security(),
+  unicorn(),
+  others(),
+  jsonc(),
+  jsdoc(),
+  yml(),
+  stylistic(),
+  perfectionist(),
+  custom(),
+  overrides(),
+  {
+    files: ['**/*.ts', '**/*.tsx'],
+    name: 'openchamber-extension-antigravity-rules',
+    rules: {
+      'unicorn/import-style': ['error', {
+        styles: {
+          path: {
+            named: true,
+          },
+        },
+      }],
+    },
+  },
+  {
+    files: ['**/*.test.ts', '**/*.test.tsx', 'tests/**/*.ts'],
+    name: 'openchamber-extension-antigravity-test-rules',
+    rules: {
+      'security/detect-non-literal-fs-filename': ['off'],
+    },
+  },
+  {
+    files: ['scripts/**/*.ts', 'src/agy/cli/**/*.ts'],
+    name: 'openchamber-extension-antigravity-fs-rules',
+    rules: {
+      'security/detect-non-literal-fs-filename': ['off'],
+    },
+  },
+);

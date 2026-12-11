@@ -5,20 +5,21 @@ import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { ZIP_LIMITS, buildZip, bundledPluginManifest, limitViolations, packageFiles, readPackage } from './zip-lib.ts';
+import { buildZip, bundledPluginManifest, limitViolations, packageFiles, readPackage, ZIP_LIMITS } from './zip-lib.ts';
 
 describe('limitViolations', () => {
   it('is empty for an archive inside every limit, at the limit included', () => {
-    expect(limitViolations({ files: 10, compressedBytes: 1000, uncompressedBytes: 2000 })).toEqual([]);
+    expect(limitViolations({ compressedBytes: 1000, files: 10, uncompressedBytes: 2000 })).toEqual([]);
     expect(limitViolations(ZIP_LIMITS)).toEqual([]);
   });
 
   it('names each limit the archive goes over', () => {
     expect(limitViolations({ ...ZIP_LIMITS, files: ZIP_LIMITS.files + 1 })).toEqual(['501 files, the limit is 500.']);
+
     expect(
       limitViolations({
-        files: ZIP_LIMITS.files + 1,
         compressedBytes: ZIP_LIMITS.compressedBytes + 1,
+        files: ZIP_LIMITS.files + 1,
         uncompressedBytes: ZIP_LIMITS.uncompressedBytes + 1,
       }),
     ).toHaveLength(3);
@@ -40,15 +41,15 @@ describe('readPackage', () => {
 describe('bundledPluginManifest', () => {
   it('names the published package and leads OpenCode to its bundle', () => {
     expect(bundledPluginManifest({ name: '@josegalre/opencode-plugin-antigravity-acp', version: '0.5.0' })).toEqual({
-      name: '@josegalre/opencode-plugin-antigravity-acp',
-      version: '0.5.0',
-      license: 'MIT',
-      type: 'module',
       exports: {
         '.': './index.js',
         './server': './index.js',
         './tui': './tui.js',
       },
+      license: 'MIT',
+      name: '@josegalre/opencode-plugin-antigravity-acp',
+      type: 'module',
+      version: '0.5.0',
     });
   });
 });
@@ -74,9 +75,9 @@ describe('packageFiles and buildZip', () => {
       expect(built.size.files).toBe(4);
       expect(built.size.compressedBytes).toBe(built.bytes.byteLength);
       expect(built.size.uncompressedBytes).toBeGreaterThan(0);
-      expect(Object.keys(unzipSync(built.bytes)).toSorted()).toEqual(files);
+      expect(Object.keys(unzipSync(built.bytes)).toSorted((a, b) => (a < b ? -1 : Number(a > b)))).toEqual(files);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { force: true, recursive: true });
     }
   });
 });

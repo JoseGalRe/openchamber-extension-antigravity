@@ -13,11 +13,16 @@ const folders: string[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
+  await Promise.all(folders.splice(0).map((folder) => rm(folder, { force: true, recursive: true })));
 });
 
 /**
  * An executable `agy` in `<folder>/<directory>` that runs the fake.
+ *
+ * @param folder Temporary root directory.
+ * @param directory Subdirectory inside the root for the binary.
+ *
+ * @returns The full path to the installed fake executable.
  */
 async function installAgy(folder: string, directory: string): Promise<string> {
   const bin = join(folder, directory);
@@ -44,10 +49,11 @@ describe.skipIf(process.platform === 'win32')('findAgy', () => {
     const onPath = await installAgy(folder, 'bin');
     const local = await installAgy(folder, 'home/.local/bin');
 
-    await expect(findAgy({ PATH: `/nowhere:${join(folder, 'bin')}`, HOME: join(folder, 'home') })).resolves.toMatchObject({
+    await expect(findAgy({ HOME: join(folder, 'home'), PATH: `/nowhere:${join(folder, 'bin')}` })).resolves.toMatchObject({
       path: onPath,
     });
-    await expect(findAgy({ PATH: '/nowhere', HOME: join(folder, 'home') })).resolves.toMatchObject({ path: local });
+
+    await expect(findAgy({ HOME: join(folder, 'home'), PATH: '/nowhere' })).resolves.toMatchObject({ path: local });
   });
 
   it('finds nothing where there is no executable agy', async () => {
@@ -77,9 +83,9 @@ describe.skipIf(process.platform === 'win32')('runAgy', () => {
     const path = await installAgy(folder, 'bin');
     const log = join(folder, 'args.log');
 
-    const run = await runAgy({ path, identity: path }, '/usage', 8000, { FAKE_AGY_LOG: log });
+    const run = await runAgy({ identity: path, path }, '/usage', 8000, { FAKE_AGY_LOG: log });
 
-    expect(run).toMatchObject({ kind: 'exited', code: 0, stderr: '' });
+    expect(run).toMatchObject({ code: 0, kind: 'exited', stderr: '' });
     expect(run.kind === 'exited' && JSON.parse(run.stdout)).toMatchObject({ command: { name: 'usage' } });
 
     await expect(readFile(log, 'utf8')).resolves.toBe(`${printArgs('/usage', 7).join(' ')}\n`);
@@ -90,12 +96,12 @@ describe.skipIf(process.platform === 'win32')('runAgy', () => {
     const path = await installAgy(folder, 'bin');
     const started = Date.now();
 
-    await expect(runAgy({ path, identity: path }, '/usage', 500, { FAKE_AGY: 'slow' })).resolves.toEqual({ kind: 'timeout' });
+    await expect(runAgy({ identity: path, path }, '/usage', 500, { FAKE_AGY: 'slow' })).resolves.toEqual({ kind: 'timeout' });
     expect(Date.now() - started).toBeLessThan(5000);
   });
 
   it('reports a binary that cannot start', async () => {
-    await expect(runAgy({ path: '/nowhere/agy', identity: 'x' }, '/usage', 1000, {})).resolves.toMatchObject({
+    await expect(runAgy({ identity: 'x', path: '/nowhere/agy' }, '/usage', 1000, {})).resolves.toMatchObject({
       kind: 'failed',
       message: expect.stringMatching(/ENOENT/),
     });
@@ -109,9 +115,10 @@ describe.skipIf(process.platform === 'win32')('runAgy', () => {
       noisy,
       `#!/bin/sh\nexec "${process.execPath}" -e "process.stdout.write('a'.repeat(1100000)); process.stdout.write('b'); process.stderr.write('c'.repeat(1100000)); process.stderr.write('d');"\n`,
     );
+
     await chmod(noisy, 0o755);
 
-    const run = await runAgy({ path: noisy, identity: noisy }, '/usage', 5000, {});
+    const run = await runAgy({ identity: noisy, path: noisy }, '/usage', 5000, {});
 
     if (run.kind !== 'exited') {
       throw new Error(`Expected exited run, got ${run.kind}`);

@@ -5,18 +5,18 @@ import type { QuotaProviderUsageData } from '@openchamber/sdk';
  */
 export type ServiceOptions = {
   /**
-   * `OPENCHAMBER_SERVICE_TOKEN`: every request must carry it as its bearer. An empty token refuses every request.
-   */
-  readonly token: string;
-  /**
    * The Usage card now. A rejection is answered as a failed card.
-   *
-   * @returns The card.
    *
    * @example
    * ```ts
    * const readCard = async () => usageCard(await readUsage());
    * ```
+   *
+   * @returns The card.
    */
   readonly readCard: () => Promise<QuotaProviderUsageData>;
+  /**
+   * `OPENCHAMBER_SERVICE_TOKEN`: every request must carry it as its bearer. An empty token refuses every request.
+   */
+  readonly token: string;
 };

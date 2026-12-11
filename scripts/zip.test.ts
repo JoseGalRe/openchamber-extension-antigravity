@@ -7,12 +7,12 @@ import { unzipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
 
 import { assetName } from './release-lib.ts';
-import { ZIP_LIMITS, limitViolations, readPackage } from './zip-lib.ts';
+import { limitViolations, readPackage, ZIP_LIMITS } from './zip-lib.ts';
 
 import type { PublishedPlugin } from './zip-lib.types.ts';
 
-const LOCAL_FILE = 0x04034b50;
-const CENTRAL_DIRECTORY = 0x02014b50;
+const LOCAL_FILE = 0x04_03_4B_50;
+const CENTRAL_DIRECTORY = 0x02_01_4B_50;
 
 const { name, version }: PublishedPlugin = readPackage(readFileSync('package.json', 'utf8')) ?? { name: '', version: '' };
 const zipPath = join('dist', assetName(name, version));
@@ -22,18 +22,24 @@ let zip = new Uint8Array();
 let files: Record<string, Uint8Array> = {};
 
 beforeAll(() => {
-  if (existsSync(zipPath)) {
-    zip = new Uint8Array(readFileSync(zipPath));
-    files = unzipSync(zip);
+  if (!existsSync(zipPath)) {
+    return;
   }
+
+  zip = new Uint8Array(readFileSync(zipPath));
+  files = unzipSync(zip);
 });
 
 /**
  * The flags, method and name of every local file header, walked the way OpenChamber's extractor walks them.
+ *
+ * @param archive The raw ZIP archive bytes.
+ *
+ * @returns The parsed local file header entries.
  */
-function localEntries(archive: Uint8Array): { name: string; flags: number; method: number }[] {
+function localEntries(archive: Uint8Array): { flags: number; method: number; name: string }[] {
   const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
-  const entries: { name: string; flags: number; method: number }[] = [];
+  const entries: { flags: number; method: number; name: string }[] = [];
 
   let offset = 0;
 
@@ -44,10 +50,11 @@ function localEntries(archive: Uint8Array): { name: string; flags: number; metho
     const nameStart = offset + 30;
 
     entries.push({
-      name: new TextDecoder().decode(archive.subarray(nameStart, nameStart + nameLength)),
       flags: view.getUint16(offset + 6, true),
       method: view.getUint16(offset + 8, true),
+      name: new TextDecoder().decode(archive.subarray(nameStart, nameStart + nameLength)),
     });
+
     offset = nameStart + nameLength + extraLength + compressedSize;
   }
 
@@ -66,19 +73,21 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
   it('stays within OpenChamber’s install limits', () => {
     const uncompressedBytes = Object.values(files).reduce((sum, data) => sum + data.byteLength, 0);
 
-    expect(limitViolations({ files: Object.keys(files).length, compressedBytes: zip.byteLength, uncompressedBytes })).toEqual(
+    expect(limitViolations({ compressedBytes: zip.byteLength, files: Object.keys(files).length, uncompressedBytes })).toEqual(
       [],
     );
+
     expect(zip.byteLength).toBeLessThanOrEqual(ZIP_LIMITS.compressedBytes);
   });
 
   it('uses only entries OpenChamber’s extractor accepts', () => {
     for (const entry of localEntries(zip)) {
-      expect({ name: entry.name, encrypted: entry.flags & 0x0001, descriptor: entry.flags & 0x0008 }).toEqual({
-        name: entry.name,
-        encrypted: 0,
+      expect({ descriptor: entry.flags & 0x00_08, encrypted: entry.flags & 0x00_01, name: entry.name }).toEqual({
         descriptor: 0,
+        encrypted: 0,
+        name: entry.name,
       });
+
       expect([0, 8]).toContain(entry.method);
       expect(entry.name).not.toMatch(/^\/|^\.\/|\\|(^|\/)\.\.(\/|$)/);
     }
@@ -96,7 +105,7 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
       throw new Error(parsed.message);
     }
 
-    const { panel, service, quota, opencodePlugin, providerLogos } = parsed.manifest.contributes;
+    const { opencodePlugin, panel, providerLogos, quota, service } = parsed.manifest.contributes;
 
     expect(parsed.version).toBe(version);
     expect(`ext-${panel.id}`.length).toBeLessThanOrEqual(28);
@@ -114,21 +123,24 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(Buffer.from(files['dist/plugin/index.js'] ?? []).equals(readFileSync(join(pluginRoot, 'dist', 'index.js')))).toBe(
       true,
     );
+
     expect(Buffer.from(files['dist/plugin/tui.js'] ?? []).equals(readFileSync(join(pluginRoot, 'dist', 'tui.js')))).toBe(true);
+
     expect(JSON.parse(text('dist/plugin/package.json'))).toMatchObject({
-      name: published?.name,
-      version: published?.version,
-      type: 'module',
       exports: { '.': './index.js', './server': './index.js', './tui': './tui.js' },
+      name: published?.name,
+      type: 'module',
+      version: published?.version,
     });
+
     expect(text('dist/plugin/LICENSE')).toMatch(/MIT License/);
   });
 
   it('carries a service and a plugin that import only Node’s own modules', () => {
+    const importPattern = /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+
     for (const file of ['dist/service/index.js', 'dist/plugin/index.js']) {
-      const specifiers = [...text(file).matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map(
-        (match) => match[1] ?? match[2] ?? '',
-      );
+      const specifiers = Array.from(text(file).matchAll(importPattern), (match) => match[1] ?? match[2] ?? '');
 
       expect({ file, imports: specifiers.filter((specifier) => !specifier.startsWith('node:')) }).toEqual({
         file,
@@ -138,10 +150,9 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
   });
 
   it('carries a TUI plugin that imports only what the OpenCode TUI provides', () => {
-    const specifiers = [
-      ...text('dist/plugin/tui.js').matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g),
-    ].map((match) => match[1] ?? match[2] ?? '');
+    const importPattern = /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+    const specifiers = Array.from(text('dist/plugin/tui.js').matchAll(importPattern), (match) => match[1] ?? match[2] ?? '');
 
-    expect([...new Set(specifiers)].toSorted()).toEqual(['@opentui/solid', 'solid-js']);
+    expect([...new Set(specifiers)].toSorted((a, b) => a.localeCompare(b))).toEqual(['@opentui/solid', 'solid-js']);
   });
 });

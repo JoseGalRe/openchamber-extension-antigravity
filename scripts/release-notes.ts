@@ -12,21 +12,19 @@ import { assetName, changelogSection } from './release-lib.ts';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 function fail(message: string): never {
-  console.error(`release-notes: ${message}`);
-  process.exit(1);
+  throw new Error(`release-notes: ${message}`);
 }
 
 const output = process.argv[2] ?? fail('name the file to write the notes to.');
 const manifest: unknown = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
 
-const { name, version } =
-  manifest !== null && typeof manifest === 'object' && 'name' in manifest && 'version' in manifest
-    ? { name: String(manifest.name), version: String(manifest.version) }
-    : fail('package.json has no name or version.');
+const { name, version } = manifest !== null && typeof manifest === 'object' && 'name' in manifest && 'version' in manifest
+  ? { name: String(manifest.name), version: String(manifest.version) }
+  : fail('package.json has no name or version.');
 
-const notes =
-  changelogSection(await readFile(join(ROOT, 'CHANGELOG.md'), 'utf8'), version) ??
-  fail(`CHANGELOG.md has no section for ${version}.`);
+const notes = changelogSection(await readFile(join(ROOT, 'CHANGELOG.md'), 'utf8'), version)
+  ?? fail(`CHANGELOG.md has no section for ${version}.`);
 
 await writeFile(output, `${notes}\n`);
-console.log(assetName(name, version));
+
+console.info(assetName(name, version));

@@ -9,10 +9,6 @@ export type UsageBucket = {
    */
   readonly id: string;
   /**
-   * The window's length: `5h` or `weekly`.
-   */
-  readonly window: string;
-  /**
    * The share of the window left, from 0 to 1.
    */
   readonly remaining_fraction: number;
@@ -21,6 +17,10 @@ export type UsageBucket = {
    * `reset_time` at all (the Claude and GPT group on agy 1.5.27).
    */
   readonly reset_time?: string | undefined;
+  /**
+   * The window's length: `5h` or `weekly`.
+   */
+  readonly window: string;
 };
 
 /**
@@ -28,32 +28,32 @@ export type UsageBucket = {
  */
 export type UsageGroup = {
   /**
-   * The group's name: `Gemini Models`, `Claude and GPT models`.
-   */
-  readonly name: string;
-  /**
    * The group's Quota windows.
    */
   readonly buckets: readonly UsageBucket[];
+  /**
+   * The group's name: `Gemini Models`, `Claude and GPT models`.
+   */
+  readonly name: string;
 };
 
 /**
  * What one usage read found out.
  */
-export type UsageReading = UsageReadingOk | UsageReadingFailed;
+export type UsageReading = UsageReadingFailed | UsageReadingOk;
 
 /**
  * A usage read that got `/usage`'s answer.
  */
 export type UsageReadingOk = {
   /**
-   * The discriminant.
-   */
-  readonly ok: true;
-  /**
    * Every Model group `/usage` listed.
    */
   readonly groups: readonly UsageGroup[];
+  /**
+   * The discriminant.
+   */
+  readonly ok: true;
 };
 
 /**
@@ -61,17 +61,17 @@ export type UsageReadingOk = {
  */
 export type UsageReadingFailed = {
   /**
-   * The discriminant.
+   * Why there is no answer, written for the user.
    */
-  readonly ok: false;
+  readonly error: string;
   /**
    * Whether an `agy` was found at all: `false` means it is not installed where the Service looks.
    */
   readonly installed: boolean;
   /**
-   * Why there is no answer, written for the user.
+   * The discriminant.
    */
-  readonly error: string;
+  readonly ok: false;
 };
 
 /**
@@ -81,14 +81,20 @@ export type UsageReaderOptions = {
   /**
    * Finds `agy`.
    *
-   * @returns The executable, or `null` when it is not installed where the Service looks.
-   *
    * @example
    * ```ts
    * const locate = () => findAgy(process.env);
    * ```
+   *
+   * @returns The executable, or `null` when it is not installed where the Service looks.
    */
   readonly locate: () => Promise<AgyBinary | null>;
+  /**
+   * The clock, in milliseconds since the epoch. `Date.now` when omitted.
+   *
+   * @returns The current time.
+   */
+  readonly now?: () => number;
   /**
    * Runs one slash command on `agy` in print mode. It must not reject.
    *
@@ -96,20 +102,14 @@ export type UsageReaderOptions = {
    * @param slash The slash command: `/help` or `/usage`.
    * @param timeoutMs The run's time limit, in milliseconds.
    *
-   * @returns How the run ended.
-   *
    * @example
    * ```ts
    * const run = (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, process.env);
    * ```
+   *
+   * @returns How the run ended.
    */
   readonly run: (binary: AgyBinary, slash: string, timeoutMs: number) => Promise<AgyRun>;
-  /**
-   * The clock, in milliseconds since the epoch. `Date.now` when omitted.
-   *
-   * @returns The current time.
-   */
-  readonly now?: () => number;
 };
 
 /**
@@ -141,13 +141,13 @@ export type ProbeFit = {
  */
 export type ProbeUnfit = {
   /**
-   * The discriminant.
-   */
-  readonly fit: false;
-  /**
    * Why, written for the user.
    */
   readonly error: string;
+  /**
+   * The discriminant.
+   */
+  readonly fit: false;
 };
 
 /**
@@ -160,13 +160,13 @@ export type CommandResult = CommandAnswered | CommandFailed;
  */
 export type CommandAnswered = {
   /**
-   * The discriminant.
-   */
-  readonly ok: true;
-  /**
    * The command's `command.data`, not checked yet.
    */
   readonly data: unknown;
+  /**
+   * The discriminant.
+   */
+  readonly ok: true;
 };
 
 /**
@@ -174,13 +174,13 @@ export type CommandAnswered = {
  */
 export type CommandFailed = {
   /**
-   * The discriminant.
-   */
-  readonly ok: false;
-  /**
    * Why, written for the user.
    */
   readonly error: string;
+  /**
+   * The discriminant.
+   */
+  readonly ok: false;
   /**
    * Whether the failure shows `agy` may have run the command as a model turn, so the build is never asked again.
    */

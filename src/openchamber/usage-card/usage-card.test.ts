@@ -6,40 +6,42 @@ import { failedCard, usageCard } from './usage-card.ts';
 import type { UsageGroup } from '../../agy/usage/usage.types.ts';
 
 const GEMINI: UsageGroup = {
-  name: 'Gemini Models',
   buckets: [
     {
       id: 'gemini-weekly',
-      window: 'weekly',
       remaining_fraction: 0.9905038475990295,
       reset_time: '2026-12-02T02:20:23Z',
+      window: 'weekly',
     },
     {
       id: 'gemini-5h',
-      window: '5h',
       remaining_fraction: 0.9668623805046082,
       reset_time: '2026-11-25T20:26:43Z',
+      window: '5h',
     },
   ],
+  name: 'Gemini Models',
 };
 
 const GROUPS: UsageGroup[] = [
   GEMINI,
   {
-    name: 'Claude and GPT models',
     buckets: [
       {
         id: '3p-5h',
-        window: '5h',
         remaining_fraction: 0.1,
         reset_time: '2026-11-25T20:00:00Z',
+        window: '5h',
       },
     ],
+    name: 'Claude and GPT models',
   },
 ];
 
 /**
  * Checks a card with the strict schema OpenChamber parses it with: one bad window fails the whole answer.
+ *
+ * @param card Candidate usage card payload to validate.
  */
 function expectParses(card: unknown): void {
   const parsed = quotaProviderSchemasV1.usage.safeParse(card);
@@ -49,29 +51,30 @@ function expectParses(card: unknown): void {
 
 describe('usageCard', () => {
   it('shows the Gemini group’s 5-hour and weekly windows, and the other groups as windows of their own', () => {
-    const card = usageCard({ ok: true, groups: GROUPS });
+    const card = usageCard({ groups: GROUPS, ok: true });
 
     expectParses(card);
+
     expect(card).toEqual({
-      ok: true,
       configured: true,
+      ok: true,
       planLabel: 'Gemini models',
       usage: {
         windows: {
           'Gemini (5h)': {
+            resetAt: Date.parse('2026-11-25T20:26:43Z'),
             usedPercent: 3.3,
             windowSeconds: 18_000,
-            resetAt: Date.parse('2026-11-25T20:26:43Z'),
           },
           'Gemini (weekly)': {
+            resetAt: Date.parse('2026-12-02T02:20:23Z'),
             usedPercent: 0.9,
             windowSeconds: 604_800,
-            resetAt: Date.parse('2026-12-02T02:20:23Z'),
           },
           'Others (5h)': {
+            resetAt: Date.parse('2026-11-25T20:00:00Z'),
             usedPercent: 90,
             windowSeconds: 18_000,
-            resetAt: Date.parse('2026-11-25T20:00:00Z'),
           },
         },
       },
@@ -80,97 +83,99 @@ describe('usageCard', () => {
 
   it('shows the Claude and GPT group as agy 1.5.27 lists it, as Others, with 0% on a window not used yet', () => {
     const card = usageCard({
-      ok: true,
       groups: [
         GEMINI,
         {
-          name: 'Claude and GPT models',
           buckets: [
-            { id: '3p-weekly', window: 'weekly', remaining_fraction: 1 },
-            { id: '3p-5h', window: '5h', remaining_fraction: 0.75 },
+            { id: '3p-weekly', remaining_fraction: 1, window: 'weekly' },
+            { id: '3p-5h', remaining_fraction: 0.75, window: '5h' },
           ],
+          name: 'Claude and GPT models',
         },
       ],
+      ok: true,
     });
 
     expectParses(card);
 
-    expect(card.usage?.windows['Others (5h)']).toEqual({ usedPercent: 25, windowSeconds: 18_000, resetAt: null });
-    expect(card.usage?.windows['Others (weekly)']).toEqual({ usedPercent: 0, windowSeconds: 604_800, resetAt: null });
+    expect(card.usage?.windows['Others (5h)']).toEqual({ resetAt: null, usedPercent: 25, windowSeconds: 18_000 });
+    expect(card.usage?.windows['Others (weekly)']).toEqual({ resetAt: null, usedPercent: 0, windowSeconds: 604_800 });
   });
 
   it('keeps the other groups’ windows within OpenChamber’s limit', () => {
     const others: UsageGroup[] = Array.from({ length: 40 }, (_, index) => ({
-      name: `Group ${index}`,
       buckets: [
-        { id: `other-${index}-5h`, window: '5h', remaining_fraction: 1 },
-        { id: `other-${index}-weekly`, window: 'weekly', remaining_fraction: 1 },
+        { id: `other-${index}-5h`, remaining_fraction: 1, window: '5h' },
+        { id: `other-${index}-weekly`, remaining_fraction: 1, window: 'weekly' },
       ],
+      name: `Group ${index}`,
     }));
-    const many = usageCard({ ok: true, groups: [GEMINI, ...others] });
+
+    const many = usageCard({ groups: [GEMINI, ...others], ok: true });
 
     expectParses(many);
     expect(Object.keys(many.usage?.windows ?? {})).toHaveLength(32);
     expect(Object.keys(many.usage?.windows ?? {}).slice(0, 3)).toEqual(['Gemini (5h)', 'Gemini (weekly)', 'Others (5h)']);
-    expect(Object.keys(usageCard({ ok: true, groups: [GEMINI] }).usage?.windows ?? {})).toHaveLength(2);
+    expect(Object.keys(usageCard({ groups: [GEMINI], ok: true }).usage?.windows ?? {})).toHaveLength(2);
   });
 
   it('shows 0% with no reset on a window not used yet, and keeps percentages between 0 and 100', () => {
     const card = usageCard({
-      ok: true,
       groups: [
         {
-          name: 'Gemini Models',
           buckets: [
-            { id: 'gemini-5h', window: '5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' },
-            { id: 'gemini-weekly', window: 'weekly', remaining_fraction: -0.2, reset_time: 'soon' },
+            { id: 'gemini-5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z', window: '5h' },
+            { id: 'gemini-weekly', remaining_fraction: -0.2, reset_time: 'soon', window: 'weekly' },
           ],
+          name: 'Gemini Models',
         },
       ],
+      ok: true,
     });
 
     expectParses(card);
-    expect(card.usage?.windows['Gemini (5h)']).toEqual({ usedPercent: 0, windowSeconds: 18_000, resetAt: null });
-    expect(card.usage?.windows['Gemini (weekly)']).toEqual({ usedPercent: 100, windowSeconds: 604_800, resetAt: null });
+    expect(card.usage?.windows['Gemini (5h)']).toEqual({ resetAt: null, usedPercent: 0, windowSeconds: 18_000 });
+    expect(card.usage?.windows['Gemini (weekly)']).toEqual({ resetAt: null, usedPercent: 100, windowSeconds: 604_800 });
   });
 
   it('shows 0% on a window with nothing used, with the reset agy gives it', () => {
     const card = usageCard({
-      ok: true,
       groups: [
         {
+          buckets: [{ id: 'gemini-5h', remaining_fraction: 1, reset_time: '2026-11-25T20:26:43Z', window: '5h' }],
           name: 'Gemini Models',
-          buckets: [{ id: 'gemini-5h', window: '5h', remaining_fraction: 1, reset_time: '2026-11-25T20:26:43Z' }],
         },
       ],
+      ok: true,
     });
 
     expectParses(card);
+
     expect(card.usage?.windows['Gemini (5h)']).toEqual({
+      resetAt: Date.parse('2026-11-25T20:26:43Z'),
       usedPercent: 0,
       windowSeconds: 18_000,
-      resetAt: Date.parse('2026-11-25T20:26:43Z'),
     });
   });
 
   it('fails as a configured card with the reason, or not configured without agy', () => {
     const cards = [
-      usageCard({ ok: false, installed: true, error: 'x'.repeat(5000) }),
-      usageCard({ ok: true, groups: [] }),
+      usageCard({ error: 'x'.repeat(5000), installed: true, ok: false }),
+      usageCard({ groups: [], ok: true }),
       usageCard({
-        ok: true,
         groups: [
-          { name: 'Gemini Models', buckets: [{ id: 'gemini-1d', window: '1d', remaining_fraction: 1, reset_time: '' }] },
+          { buckets: [{ id: 'gemini-1d', remaining_fraction: 1, reset_time: '', window: '1d' }], name: 'Gemini Models' },
         ],
+        ok: true,
       }),
     ];
 
     for (const card of cards) {
       expectParses(card);
-      expect(card).toMatchObject({ ok: false, configured: true, usage: null });
+      expect(card).toMatchObject({ configured: true, ok: false, usage: null });
     }
 
-    expect(usageCard({ ok: false, installed: false, error: 'agy is not installed' })).toMatchObject({ configured: false });
-    expect(failedCard('boom')).toEqual({ ok: false, configured: true, error: 'boom', usage: null });
+    expect(usageCard({ error: 'agy is not installed', installed: false, ok: false })).toMatchObject({ configured: false });
+    expect(failedCard('boom')).toEqual({ configured: true, error: 'boom', ok: false, usage: null });
   });
 });

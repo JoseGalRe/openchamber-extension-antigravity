@@ -9,7 +9,7 @@ import type { Repository } from './release-lib.types.ts';
  *
  * @returns The section, or `null` when there is none or it is empty.
  */
-export function changelogSection(changelog: string, version: string): string | null {
+export function changelogSection(changelog: string, version: string): null | string {
   const lines = changelog.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === `## ${version}`);
 
@@ -32,11 +32,11 @@ export function changelogSection(changelog: string, version: string): string | n
  *
  * @returns The owner and name, or `null` for anything else.
  */
-export function repositoryOf(remote: string): Repository | null {
+export function repositoryOf(remote: string): null | Repository {
   const match = /[:/]([^/:\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(remote.trim());
   const [, owner, name] = match ?? [];
 
-  return owner && name ? { owner, name } : null;
+  return owner && name ? { name, owner } : null;
 }
 
 /**

@@ -8,9 +8,47 @@ import { defineConfig } from 'vite-plus';
 const BUNDLED_LICENSES = [
   ['@openchamber/sdk', 'https://github.com/openchamber/openchamber'],
   ['zod', 'https://github.com/colinhacks/zod'],
-].map(([name, url]) => `Includes ${name} (${url}):\n${readFileSync(`node_modules/${name}/LICENSE`, 'utf8').trimEnd()}`);
+].map(([name, url]) => {
+  const license = readFileSync(`node_modules/${name}/LICENSE`, 'utf8').trimEnd();
+
+  return `Includes ${name} (${url}):\n${license}`;
+});
 
 export default defineConfig({
+  lint: {
+    categories: {
+      correctness: 'error',
+      nursery: 'error',
+      suspicious: 'warn',
+    },
+    env: {
+      node: true,
+      vitest: true,
+    },
+    ignorePatterns: ['**/.git', '**/.vscode', '**/build', '**/coverage', '**/dist', '**/node_modules', '**/pnpm-lock.*'],
+    options: {
+      denyWarnings: true,
+      typeAware: true,
+      typeCheck: true,
+    },
+    overrides: [
+      {
+        files: ['**/*.test.ts', 'tests/**', 'scripts/**'],
+        rules: {
+          'eslint/no-shadow': 'off',
+          'typescript/no-base-to-string': 'off',
+          'typescript/restrict-template-expressions': 'off',
+        },
+      },
+    ],
+    plugins: ['eslint', 'jsdoc', 'node', 'oxc', 'promise', 'typescript', 'unicorn', 'import', 'vitest'],
+    rules: {
+      /**
+       * Prevent circular dependencies, which can cause runtime errors and make code harder to understand.
+       */
+      'import/no-cycle': 'error',
+    },
+  },
   pack: {
     banner: {
       js: `/*\n${BUNDLED_LICENSES.join('\n\n')}\n*/`,
@@ -45,57 +83,11 @@ export default defineConfig({
      */
     target: 'node22',
   },
-  lint: {
-    env: {
-      node: true,
-      vitest: true,
-    },
-    plugins: ['eslint', 'jsdoc', 'node', 'oxc', 'promise', 'typescript', 'unicorn', 'import', 'vitest'],
-    categories: {
-      correctness: 'error',
-      nursery: 'error',
-      suspicious: 'warn',
-    },
-    options: {
-      typeAware: true,
-      typeCheck: true,
-      denyWarnings: true,
-    },
-    rules: {
-      /**
-       * Prevent circular dependencies, which can cause runtime errors and make code harder to understand.
-       */
-      'import/no-cycle': 'error',
-    },
-    ignorePatterns: ['**/.git', '**/.vscode', '**/build', '**/coverage', '**/dist', '**/node_modules', '**/pnpm-lock.*'],
-    overrides: [
-      {
-        files: ['**/*.test.ts', 'tests/**', 'scripts/**'],
-        rules: {
-          'typescript/restrict-template-expressions': 'off',
-          'typescript/no-base-to-string': 'off',
-          'eslint/no-shadow': 'off',
-        },
-      },
-    ],
-  },
-  fmt: {
-    printWidth: 128,
-    tabWidth: 2,
-    useTabs: false,
-    semi: true,
-    singleQuote: true,
-    quoteProps: 'consistent',
-    trailingComma: 'all',
-    sortImports: {
-      newlinesBetween: true,
-      groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index', 'type'],
-    },
-    ignorePatterns: ['dist/**', 'pnpm-lock.yaml'],
+  staged: {
+    '*.{ts,tsx,json,yml,yaml}': 'pnpm run eslint --fix',
   },
   test: {
     coverage: {
-      include: ['src/**/*.ts', 'scripts/release-lib.ts', 'scripts/zip-lib.ts'],
       exclude: [
         '**/node_modules/**',
         '**/build/**',
@@ -106,6 +98,7 @@ export default defineConfig({
         'src/index.ts',
         '**/*.json',
       ],
+      include: ['src/**/*.ts', 'scripts/release-lib.ts', 'scripts/zip-lib.ts'],
       thresholds: {
         branches: 100,
         functions: 100,
@@ -118,8 +111,5 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     testTimeout: 30_000,
-  },
-  staged: {
-    '*': 'vp fmt --no-error-on-unmatched-pattern',
   },
 });

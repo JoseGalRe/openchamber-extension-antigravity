@@ -14,14 +14,14 @@ export const READING_TTL_MS = 60_000;
 export const RUN_TIMEOUT_MS = 8000;
 
 const printResultSchema = z.object({
-  status: z.string(),
-  response: z.optional(z.string()),
   command: z.optional(
     z.object({
-      name: z.string(),
       data: z.optional(z.unknown()),
+      name: z.string(),
     }),
   ),
+  response: z.optional(z.string()),
+  status: z.string(),
 });
 
 const agyErrorSchema = z.object({
@@ -32,28 +32,32 @@ const helpDataSchema = z.object({
   commands: z.array(z.object({ name: z.string() })),
 });
 
+const usageBucketSchema = z.object({
+  id: z.string(),
+  remaining_fraction: z.number(),
+  reset_time: z.optional(z.string()),
+  window: z.string(),
+});
+
+const usageGroupSchema = z.object({
+  buckets: z.array(usageBucketSchema),
+  name: z.string(),
+});
+
 const usageDataSchema = z.object({
-  groups: z.array(
-    z.object({
-      name: z.string(),
-      buckets: z.array(
-        z.object({
-          id: z.string(),
-          window: z.string(),
-          remaining_fraction: z.number(),
-          reset_time: z.optional(z.string()),
-        }),
-      ),
-    }),
-  ),
+  groups: z.array(usageGroupSchema),
 });
 
 /**
  * The first line of `agy`'s output that says something, with an `AGY_ERROR:` line reduced to its `short_error`.
+ *
+ * @param text Raw output text to inspect.
+ *
+ * @returns The first meaningful line, or an empty string.
  */
 function firstLine(text: string): string {
-  const line =
-    text
+  const line
+    = text
       .split(/\r?\n/)
       .find((candidate) => candidate.trim().length > 0)
       ?.trim() ?? '';
@@ -79,11 +83,11 @@ async function runCommand(options: UsageReaderOptions, binary: AgyBinary, name: 
   const run = await options.run(binary, `/${name}`, RUN_TIMEOUT_MS);
 
   if (run.kind === 'timeout') {
-    return { ok: false, unfit: isProbe, error: `agy did not answer /${name} in time.` };
+    return { error: `agy did not answer /${name} in time.`, ok: false, unfit: isProbe };
   }
 
   if (run.kind === 'failed') {
-    return { ok: false, unfit: false, error: `agy could not start: ${run.message}` };
+    return { error: `agy could not start: ${run.message}`, ok: false, unfit: false };
   }
 
   let output: unknown;
@@ -93,32 +97,32 @@ async function runCommand(options: UsageReaderOptions, binary: AgyBinary, name: 
   } catch {
     const detail = firstLine(run.stderr) || firstLine(run.stdout) || `exit code ${run.code}`;
 
-    return { ok: false, unfit: false, error: `agy failed on /${name}: ${detail}` };
+    return { error: `agy failed on /${name}: ${detail}`, ok: false, unfit: false };
   }
 
   const result = printResultSchema.safeParse(output);
 
   if (!result.success) {
-    return { ok: false, unfit: false, error: `agy answered /${name} in a shape this extension does not know.` };
+    return { error: `agy answered /${name} in a shape this extension does not know.`, ok: false, unfit: false };
   }
 
-  const { status, response, command } = result.data;
+  const { command, response = '', status } = result.data;
 
   if (status !== 'SUCCESS') {
-    const detail = firstLine(run.stderr) || firstLine(response ?? '') || status;
+    const detail = firstLine(run.stderr) || firstLine(response) || status;
 
-    return { ok: false, unfit: isProbe, error: `agy failed on /${name}: ${detail}` };
+    return { error: `agy failed on /${name}: ${detail}`, ok: false, unfit: isProbe };
   }
 
   if (command?.name !== name) {
     return {
+      error: `agy did not run /${name} as a command, so it is no longer asked for usage. Update agy, then restart OpenChamber.`,
       ok: false,
       unfit: true,
-      error: `agy did not run /${name} as a command, so it is no longer asked for usage. Update agy, then restart OpenChamber.`,
     };
   }
 
-  return { ok: true, data: command.data };
+  return { data: command.data, ok: true };
 }
 
 /**
@@ -134,7 +138,7 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
   const probes = new Map<string, Probe>();
 
   let cached: CachedReading | null = null;
-  let inFlight: Promise<UsageReading> | null = null;
+  let inFlight: null | Promise<UsageReading> = null;
 
   async function probe(binary: AgyBinary): Promise<Probe> {
     const known = probes.get(binary.identity);
@@ -146,7 +150,7 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
     const help = await runCommand(options, binary, 'help');
 
     if (!help.ok) {
-      const failed: Probe = { fit: false, error: help.error };
+      const failed: Probe = { error: help.error, fit: false };
 
       if (help.unfit) {
         probes.set(binary.identity, failed);
@@ -157,9 +161,10 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
 
     const listed = helpDataSchema.safeParse(help.data);
     const fit = listed.success && listed.data.commands.some((command) => command.name === 'usage');
+
     const decided: Probe = fit
       ? { fit }
-      : { fit, error: 'This agy has no /usage command. Update agy, then restart OpenChamber.' };
+      : { error: 'This agy has no /usage command. Update agy, then restart OpenChamber.', fit };
 
     probes.set(binary.identity, decided);
 
@@ -171,33 +176,33 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
 
     if (!binary) {
       return {
-        ok: false,
-        installed: false,
         error: 'agy is not installed, or neither on the PATH OpenChamber runs with nor in ~/.local/bin.',
+        installed: false,
+        ok: false,
       };
     }
 
     const probed = await probe(binary);
 
     if (!probed.fit) {
-      return { ok: false, installed: true, error: probed.error };
+      return { error: probed.error, installed: true, ok: false };
     }
 
     const usage = await runCommand(options, binary, 'usage');
 
     if (!usage.ok) {
       if (usage.unfit) {
-        probes.set(binary.identity, { fit: false, error: usage.error });
+        probes.set(binary.identity, { error: usage.error, fit: false });
       }
 
-      return { ok: false, installed: true, error: usage.error };
+      return { error: usage.error, installed: true, ok: false };
     }
 
     const data = usageDataSchema.safeParse(usage.data);
 
     return data.success
-      ? { ok: true, groups: data.data.groups }
-      : { ok: false, installed: true, error: 'agy answered /usage in a shape this extension does not know.' };
+      ? { groups: data.data.groups, ok: true }
+      : { error: 'agy answered /usage in a shape this extension does not know.', installed: true, ok: false };
   }
 
   async function readOnce(): Promise<UsageReading> {
@@ -212,9 +217,9 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
     }
   }
 
-  return async function readUsage(): Promise<UsageReading> {
+  return function readUsage(): Promise<UsageReading> {
     if (cached && now() - cached.at < READING_TTL_MS) {
-      return cached.reading;
+      return Promise.resolve(cached.reading);
     }
 
     inFlight ??= readOnce();
