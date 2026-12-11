@@ -78,7 +78,7 @@ describe('usageCard', () => {
     });
   });
 
-  it('shows the Claude and GPT group as agy 1.5.27 lists it, as Others, with Unused on a window not used yet', () => {
+  it('shows the Claude and GPT group as agy 1.5.27 lists it, as Others, with 0% on a window not used yet', () => {
     const card = usageCard({
       ok: true,
       groups: [
@@ -96,12 +96,7 @@ describe('usageCard', () => {
     expectParses(card);
 
     expect(card.usage?.windows['Others (5h)']).toEqual({ usedPercent: 25, windowSeconds: 18_000, resetAt: null });
-    expect(card.usage?.windows['Others (weekly)']).toEqual({
-      usedPercent: null,
-      valueLabel: 'Unused',
-      windowSeconds: 604_800,
-      resetAt: null,
-    });
+    expect(card.usage?.windows['Others (weekly)']).toEqual({ usedPercent: 0, windowSeconds: 604_800, resetAt: null });
   });
 
   it('keeps the other groups’ windows within OpenChamber’s limit', () => {
@@ -120,7 +115,7 @@ describe('usageCard', () => {
     expect(Object.keys(usageCard({ ok: true, groups: [GEMINI] }).usage?.windows ?? {})).toHaveLength(2);
   });
 
-  it('shows Unused with no reset on a window not used yet, and keeps percentages between 0 and 100', () => {
+  it('shows 0% with no reset on a window not used yet, and keeps percentages between 0 and 100', () => {
     const card = usageCard({
       ok: true,
       groups: [
@@ -135,16 +130,11 @@ describe('usageCard', () => {
     });
 
     expectParses(card);
-    expect(card.usage?.windows['Gemini (5h)']).toEqual({
-      usedPercent: null,
-      valueLabel: 'Unused',
-      windowSeconds: 18_000,
-      resetAt: null,
-    });
+    expect(card.usage?.windows['Gemini (5h)']).toEqual({ usedPercent: 0, windowSeconds: 18_000, resetAt: null });
     expect(card.usage?.windows['Gemini (weekly)']).toEqual({ usedPercent: 100, windowSeconds: 604_800, resetAt: null });
   });
 
-  it('shows Unused on a window with nothing used, even when agy gives it a reset', () => {
+  it('shows 0% on a window with nothing used, with the reset agy gives it', () => {
     const card = usageCard({
       ok: true,
       groups: [
@@ -157,8 +147,7 @@ describe('usageCard', () => {
 
     expectParses(card);
     expect(card.usage?.windows['Gemini (5h)']).toEqual({
-      usedPercent: null,
-      valueLabel: 'Unused',
+      usedPercent: 0,
       windowSeconds: 18_000,
       resetAt: Date.parse('2026-11-25T20:26:43Z'),
     });

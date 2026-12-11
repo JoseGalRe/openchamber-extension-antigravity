@@ -39,7 +39,7 @@ the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin'
 **Settings → Usage** shows an **Antigravity** card with the Gemini models' **5h** and **weekly** windows, as
 **Gemini (5h)** and **Gemini (weekly)**: how much of each is used, and when it resets. When `agy` also reports the
 Claude and GPT models' quota, its **5h** and **weekly** windows join the same card as **Others (5h)** and
-**Others (weekly)**. A window nothing has used yet reads **Unused**. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
+**Others (weekly)**. A window nothing has used yet reads **0%**, with no reset time. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
 phone and the desktop tray.
 
 The extension's service reads the quota by running `agy --print /usage --output-format json`, the same `/usage` you

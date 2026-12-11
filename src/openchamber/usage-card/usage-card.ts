@@ -30,20 +30,10 @@ const GEMINI = 'Gemini';
  */
 const OTHERS = 'Others';
 
-/**
- * The label a window with no usage shows instead of a percentage: OpenChamber shows `valueLabel` where it would
- * show the percentage, so a window `agy` has not started says `Unused` rather than `0%`.
- */
-const UNUSED = 'Unused';
-
 function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
   const used = Math.min(100, Math.max(0, (1 - bucket.remaining_fraction) * 100));
   const reset = Date.parse(bucket.reset_time ?? '');
   const resetAt = Number.isFinite(reset) && reset > 0 ? reset : null;
-
-  if (used === 0) {
-    return { usedPercent: null, windowSeconds: seconds, resetAt, valueLabel: UNUSED };
-  }
 
   return {
     usedPercent: Math.round(used * 10) / 10,
@@ -113,7 +103,7 @@ export function failedCard(error: string, configured = true): QuotaProviderUsage
 /**
  * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, named `Gemini` and the window, and each other
  * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) as windows of their own, named `Others` and the window. A window with no
- * usage yet shows `Unused` instead of a percentage, and has no reset until `agy` starts it.
+ * usage yet shows `0%`, and has no reset until `agy` starts it.
  *
  * @param reading What the usage read found out.
  *
