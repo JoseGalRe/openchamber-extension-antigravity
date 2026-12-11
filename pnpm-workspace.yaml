@@ -11,10 +11,10 @@ engineStrict: true
 # And also helps to reduce the chain attack target in npm registry.
 minimumReleaseAge: 1440
 
-# Released together with this extension: the plugin it carries and the SDK of the OpenChamber it targets.
+# Released together with this extension: our packages and the SDK of the OpenChamber it targets.
 minimumReleaseAgeExclude:
-  - '@josegalre/opencode-plugin-antigravity-acp'
-  - '@openchamber/sdk'
+  - '@openchamber/*'
+  - '@josegalre/*'
 
 saveExact: true
 

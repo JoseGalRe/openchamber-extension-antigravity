@@ -1,4 +1,5 @@
-# Formats what is staged and stages the result (the `staged` block of
-# vite.config.ts), then lints and type-checks the whole project.
+# Formats and lints staged files via ESLint (the `staged` block of vite.config.ts),
+# then runs Oxlint/type-check and ESLint across the project.
 vp staged
 vp check --no-fmt
+pnpm run eslint:check

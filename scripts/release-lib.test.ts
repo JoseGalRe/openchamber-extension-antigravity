@@ -32,7 +32,7 @@ describe('changelogSection', () => {
 
 describe('repositoryOf', () => {
   it('reads SSH and HTTP remotes', () => {
-    const expected = { owner: 'josegalre', name: 'openchamber-extension-antigravity' };
+    const expected = { name: 'openchamber-extension-antigravity', owner: 'josegalre' };
 
     expect(repositoryOf('localhost:josegalre/openchamber-extension-antigravity.git')).toEqual(expected);
     expect(repositoryOf('ssh://gitea@127.0.0.1:753/josegalre/openchamber-extension-antigravity.git')).toEqual(expected);

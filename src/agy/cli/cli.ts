@@ -14,7 +14,9 @@ async function isExecutableFile(path: string): Promise<boolean> {
   try {
     await access(path, constants.X_OK);
 
-    return (await stat(path)).isFile();
+    const stats = await stat(path);
+
+    return stats.isFile();
   } catch {
     return false;
   }
@@ -28,19 +30,19 @@ async function isExecutableFile(path: string): Promise<boolean> {
  * @returns The executable, or `null` when there is none.
  */
 export async function findAgy(env: NodeJS.ProcessEnv): Promise<AgyBinary | null> {
-  const directories = (env['PATH'] ?? '').split(delimiter).filter((directory) => directory.length > 0);
+  const directories = (env.PATH ?? '').split(delimiter).filter((directory) => directory.length > 0);
 
-  if (env['HOME']) {
-    directories.push(join(env['HOME'], '.local', 'bin'));
+  if (env.HOME) {
+    directories.push(join(env.HOME, '.local', 'bin'));
   }
 
   for (const directory of directories) {
     const path = join(directory, process.platform === 'win32' ? 'agy.exe' : 'agy');
 
     if (await isExecutableFile(path)) {
-      const { size, mtimeMs } = await stat(path);
+      const { mtimeMs, size } = await stat(path);
 
-      return { path, identity: `${path}:${size}:${mtimeMs}` };
+      return { identity: `${path}:${size}:${mtimeMs}`, path };
     }
   }
 
@@ -76,14 +78,20 @@ export function runAgy(binary: AgyBinary, slash: string, timeoutMs: number, env:
 
   let stdout = '';
   let stderr = '';
-  let settled = false;
+  let isSettled = false;
+
+  const child = spawn(binary.path, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+
+  let timer: NodeJS.Timeout | undefined;
 
   function settle(run: AgyRun): void {
-    if (!settled) {
-      settled = true;
-      clearTimeout(timer);
-      resolve(run);
+    if (isSettled) {
+      return;
     }
+
+    isSettled = true;
+    clearTimeout(timer);
+    resolve(run);
   }
 
   function onStdout(text: string): void {
@@ -98,9 +106,7 @@ export function runAgy(binary: AgyBinary, slash: string, timeoutMs: number, env:
     }
   }
 
-  const child = spawn(binary.path, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-
-  const timer = setTimeout(() => {
+  timer = setTimeout(() => {
     child.kill('SIGKILL');
     settle({ kind: 'timeout' });
   }, timeoutMs);
@@ -110,7 +116,7 @@ export function runAgy(binary: AgyBinary, slash: string, timeoutMs: number, env:
   child.stdout.on('data', onStdout);
   child.stderr.on('data', onStderr);
   child.once('error', (error) => settle({ kind: 'failed', message: error.message }));
-  child.once('close', (code) => settle({ kind: 'exited', code, stdout, stderr }));
+  child.once('close', (code) => settle({ code, kind: 'exited', stderr, stdout }));
 
   return promise;
 }

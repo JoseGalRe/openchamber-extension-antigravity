@@ -15,25 +15,25 @@ import type { Server } from 'node:http';
 const TOKEN = 'fixture-service-token';
 
 const USAGE_READ = JSON.stringify({
-  v: 1,
-  requestId: 'read-1',
-  method: 'usage.read',
-  provider: 'ext-antigravity',
   input: {
     credentials: {},
   },
+  method: 'usage.read',
+  provider: 'ext-antigravity',
+  requestId: 'read-1',
+  v: 1,
 });
 
 const CARD: QuotaProviderUsageData = {
-  ok: true,
   configured: true,
+  ok: true,
   planLabel: 'Gemini models',
   usage: {
     windows: {
       '5h': {
+        resetAt: null,
         usedPercent: 3.3,
         windowSeconds: 18_000,
-        resetAt: null,
       },
     },
   },
@@ -59,17 +59,21 @@ function portOf(server: Server): number {
 
 /**
  * Starts a Service on a free port whose card comes from `readCard`, and returns how to call it.
+ *
+ * @param readCard Callback producing the usage card for each read.
+ *
+ * @returns Helpers to call the service and inspect read counts.
  */
 async function start(readCard: () => Promise<QuotaProviderUsageData> = () => Promise.resolve(CARD)) {
   let reads = 0;
 
   const server = createService({
-    token: TOKEN,
     readCard: () => {
       reads += 1;
 
       return readCard();
     },
+    token: TOKEN,
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -100,16 +104,16 @@ describe('createService', () => {
   it('answers OpenChamber’s usage read with the card', async () => {
     const { call } = await start();
 
-    await expect(readUsageCard(await call(QUOTA_PROVIDER_PATH, { method: 'POST', body: USAGE_READ }))).resolves.toEqual(CARD);
+    await expect(readUsageCard(await call(QUOTA_PROVIDER_PATH, { body: USAGE_READ, method: 'POST' }))).resolves.toEqual(CARD);
   });
 
   it('answers a read that failed inside as a failed card', async () => {
     const { call } = await start(() => Promise.reject(new Error('stat failed')));
 
-    await expect(readUsageCard(await call(QUOTA_PROVIDER_PATH, { method: 'POST', body: USAGE_READ }))).resolves.toEqual({
-      ok: false,
+    await expect(readUsageCard(await call(QUOTA_PROVIDER_PATH, { body: USAGE_READ, method: 'POST' }))).resolves.toEqual({
       configured: true,
       error: 'The usage read failed: Error: stat failed',
+      ok: false,
       usage: null,
     });
   });
@@ -125,17 +129,30 @@ describe('createService', () => {
   it('refuses a caller without the token, and anything but a usage read', async () => {
     const { call, reads } = await start();
 
-    expect((await call('/health', {}, 'wrong')).status).toBe(401);
-    expect((await call(QUOTA_PROVIDER_PATH, { method: 'POST', body: '{}' })).status).toBe(400);
-    expect(
-      (await call(QUOTA_PROVIDER_PATH, { method: 'POST', body: 'x'.repeat(70 * 1024) }).catch(() => null))?.status ?? 400,
-    ).toBe(400);
-    expect((await call('/elsewhere')).status).toBe(404);
+    const unauthorized = await call('/health', {}, 'wrong');
+    const badBody = await call(QUOTA_PROVIDER_PATH, { body: '{}', method: 'POST' });
+
+    let tooLargeStatus: number;
+
+    try {
+      const tooLarge = await call(QUOTA_PROVIDER_PATH, { body: 'x'.repeat(70 * 1024), method: 'POST' });
+
+      tooLargeStatus = tooLarge.status;
+    } catch {
+      tooLargeStatus = 400;
+    }
+
+    const notFound = await call('/elsewhere');
+
+    expect(unauthorized.status).toBe(401);
+    expect(badBody.status).toBe(400);
+    expect(tooLargeStatus).toBe(400);
+    expect(notFound.status).toBe(404);
     expect(reads()).toBe(0);
   });
 
   it('refuses every request with an empty token', async () => {
-    const server = createService({ token: '', readCard: () => Promise.resolve(CARD) });
+    const server = createService({ readCard: () => Promise.resolve(CARD), token: '' });
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     closers.push(() => server.close());
@@ -147,7 +164,7 @@ describe('createService', () => {
   });
 
   it('answers 404 when a request arrives without a url', () => {
-    const server = createService({ token: TOKEN, readCard: () => Promise.resolve(CARD) });
+    const server = createService({ readCard: () => Promise.resolve(CARD), token: TOKEN });
     const request = new IncomingMessage(new Socket());
 
     request.headers.authorization = `Bearer ${TOKEN}`;

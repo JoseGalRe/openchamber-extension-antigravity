@@ -10,13 +10,13 @@ import type { QuotaProviderUsageData, QuotaProviderWindow } from '@openchamber/s
 const WINDOWS: readonly UsageCardWindow[] = [
   {
     key: '5h',
-    window: '5h',
     seconds: 5 * 3600,
+    window: '5h',
   },
   {
     key: 'weekly',
-    window: 'weekly',
     seconds: 7 * 24 * 3600,
+    window: 'weekly',
   },
 ];
 
@@ -36,9 +36,9 @@ function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
   const resetAt = Number.isFinite(reset) && reset > 0 ? reset : null;
 
   return {
+    resetAt,
     usedPercent: Math.round(used * 10) / 10,
     windowSeconds: seconds,
-    resetAt,
   };
 }
 
@@ -49,7 +49,7 @@ function isGeminiGroup(group: UsageGroup): boolean {
 function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
   const windows: Record<string, QuotaProviderWindow> = {};
 
-  for (const { key, window, seconds } of WINDOWS) {
+  for (const { key, seconds, window } of WINDOWS) {
     const bucket = group.buckets.find((candidate) => candidate.window === window);
 
     if (bucket) {
@@ -65,6 +65,11 @@ function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
  * window, named `Others` and the window: as a model OpenChamber would show it beside that window's label and repeat
  * it (`Others (5h) · 5 horas`), while a window is shown under its own key. A second group with the same window keeps
  * its own name, so neither is lost.
+ *
+ * @param windows Map of window labels to quota windows to populate.
+ * @param groups All usage groups returned by `/usage`.
+ *
+ * @returns The updated windows map.
  */
 function otherWindows(
   windows: Record<string, QuotaProviderWindow>,
@@ -75,7 +80,9 @@ function otherWindows(
       continue;
     }
 
-    for (const [key, window] of Object.entries(windowsOf(group))) {
+    const entries = Object.entries(windowsOf(group));
+
+    for (const [key, window] of entries) {
       const others = `${OTHERS} (${key})`;
       const name = (Object.hasOwn(windows, others) ? `${group.name} (${key})` : others).slice(0, QUOTA_PROVIDER_NAME_MAX);
 
@@ -97,13 +104,14 @@ function otherWindows(
  * @returns The failed card.
  */
 export function failedCard(error: string, configured = true): QuotaProviderUsageData {
-  return { ok: false, configured, error: error.slice(0, QUOTA_PROVIDER_ERROR_MESSAGE_MAX), usage: null };
+  return { configured, error: error.slice(0, QUOTA_PROVIDER_ERROR_MESSAGE_MAX), ok: false, usage: null };
 }
 
 /**
- * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, named `Gemini` and the window, and each other
- * group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`) as windows of their own, named `Others` and the window. A window with no
- * usage yet shows `0%`, and has no reset until `agy` starts it.
+ * The Usage card for a reading: the Gemini Model group's 5-hour and weekly windows as the card's windows, named
+ * `Gemini` and the window, and each other group `/usage` lists (Claude and GPT, for the plugin's `"models": "all"`)
+ * as windows of their own, named `Others` and the window. A window with no usage yet shows `0%`, and has no reset
+ * until `agy` starts it.
  *
  * @param reading What the usage read found out.
  *
@@ -114,16 +122,16 @@ export function usageCard(reading: UsageReading): QuotaProviderUsageData {
     return failedCard(reading.error, reading.installed);
   }
 
-  const group = reading.groups.find(isGeminiGroup);
+  const group = reading.groups.find((candidate) => isGeminiGroup(candidate));
 
   if (!group) {
-    return failedCard("agy's /usage has no Gemini group.");
+    return failedCard('agy\'s /usage has no Gemini group.');
   }
 
   const gemini = windowsOf(group);
 
   if (Object.keys(gemini).length === 0) {
-    return failedCard("agy's /usage has no Gemini windows.");
+    return failedCard('agy\'s /usage has no Gemini windows.');
   }
 
   const windows: Record<string, QuotaProviderWindow> = {};
@@ -134,5 +142,10 @@ export function usageCard(reading: UsageReading): QuotaProviderUsageData {
 
   otherWindows(windows, reading.groups);
 
-  return { ok: true, configured: true, planLabel: 'Gemini models', usage: { windows } };
+  return {
+    configured: true,
+    ok: true,
+    planLabel: 'Gemini models',
+    usage: { windows },
+  };
 }

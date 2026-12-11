@@ -11,21 +11,20 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PLUGIN_PACKAGE = '@josegalre/opencode-plugin-antigravity-acp';
 
 function fail(message: string): never {
-  console.error(`zip: ${message}`);
-  process.exit(1);
+  throw new Error(`zip: ${message}`);
 }
 
 const pluginRoot = dirname(dirname(createRequire(import.meta.url).resolve(PLUGIN_PACKAGE)));
 
-const published =
-  readPackage(await readFile(join(pluginRoot, 'package.json'), 'utf8')) ?? fail(`${PLUGIN_PACKAGE} has no name or version.`);
+const published = readPackage(await readFile(join(pluginRoot, 'package.json'), 'utf8'))
+  ?? fail(`${PLUGIN_PACKAGE} has no name or version.`);
 
-const { name, version } =
-  readPackage(await readFile(join(ROOT, 'package.json'), 'utf8')) ?? fail('package.json has no name or version.');
+const { name, version } = readPackage(await readFile(join(ROOT, 'package.json'), 'utf8'))
+  ?? fail('package.json has no name or version.');
 
 const plugin = join(ROOT, 'dist', 'plugin');
 
-await rm(plugin, { recursive: true, force: true });
+await rm(plugin, { force: true, recursive: true });
 await mkdir(plugin, { recursive: true });
 
 await copyFile(join(pluginRoot, 'dist', 'index.js'), join(plugin, 'index.js'));
@@ -46,4 +45,4 @@ const output = join(ROOT, 'dist', assetName(name, version));
 
 await writeFile(output, bytes);
 
-console.log(`zip: ${output}, ${size.files} files, ${(size.compressedBytes / 1024).toFixed(1)} KB`);
+console.info(`zip: ${output}, ${size.files} files, ${(size.compressedBytes / 1024).toFixed(1)} KB`);

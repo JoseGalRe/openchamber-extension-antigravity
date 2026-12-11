@@ -3,13 +3,13 @@
  */
 export type ZipSize = {
   /**
-   * How many files it holds.
-   */
-  readonly files: number;
-  /**
    * The archive's size, in bytes.
    */
   readonly compressedBytes: number;
+  /**
+   * How many files it holds.
+   */
+  readonly files: number;
   /**
    * The size of every file once extracted, in bytes.
    */
@@ -49,22 +49,6 @@ export type PublishedPlugin = {
  */
 export type BundledPluginManifest = {
   /**
-   * The published package's name.
-   */
-  readonly name: string;
-  /**
-   * The published package's version.
-   */
-  readonly version: string;
-  /**
-   * The published package's license.
-   */
-  readonly license: 'MIT';
-  /**
-   * The bundle is an ES module.
-   */
-  readonly type: 'module';
-  /**
    * The bundle, for OpenCode's server plugin entry and the package root alike.
    */
   readonly exports: {
@@ -82,4 +66,20 @@ export type BundledPluginManifest = {
      */
     readonly './tui': './tui.js';
   };
+  /**
+   * The published package's license.
+   */
+  readonly license: 'MIT';
+  /**
+   * The published package's name.
+   */
+  readonly name: string;
+  /**
+   * The bundle is an ES module.
+   */
+  readonly type: 'module';
+  /**
+   * The published package's version.
+   */
+  readonly version: string;
 };

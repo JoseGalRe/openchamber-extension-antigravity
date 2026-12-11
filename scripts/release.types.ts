@@ -3,17 +3,17 @@
  */
 export type GiteaRelease = {
   /**
-   * The release's numeric ID, used in the API paths that edit it and its assets.
+   * The files attached to the release.
    */
-  readonly id: number;
+  readonly assets: readonly GiteaReleaseAsset[];
   /**
    * The release page shown to people.
    */
   readonly html_url: string;
   /**
-   * The files attached to the release.
+   * The release's numeric ID, used in the API paths that edit it and its assets.
    */
-  readonly assets: readonly GiteaReleaseAsset[];
+  readonly id: number;
 };
 
 /**
