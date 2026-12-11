@@ -1,5 +1,16 @@
 # openchamber-antigravity
 
+## 0.9.0
+
+### Minor Changes
+
+- A window nothing has used yet reads **0%** on the Usage card and in Work Status, like any other, instead of
+  **Unused**; it still shows no reset time until `agy` starts it.
+- Updated the bundled `@josegalre/opencode-plugin-antigravity-acp` plugin to `0.13.1`: forking an `antigravity`
+  session at an earlier message keeps `agy`'s conversation up to that point (`agy` 1.5.28 or later), a quota window
+  `agy` cannot measure shows as unavailable in OpenCode's terminal UI, and a session `agy` no longer has open
+  (`Session not found`) is resumed instead of failing every later turn.
+
 ## 0.8.0
 
 ### Minor Changes
