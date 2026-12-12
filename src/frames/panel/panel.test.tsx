@@ -1,0 +1,828 @@
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+
+import {
+  chooseOption,
+  deferred,
+  flush,
+  getByLabelText,
+  getByRole,
+  mountView,
+  queryAllByRole,
+  typeInto,
+} from '../testing/testing.ts';
+
+import { Panel } from './panel.tsx';
+
+import type { MountedView } from '../testing/testing.types.ts';
+import type { PanelHost } from './panel.types.ts';
+import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
+import type { Mock } from 'vite-plus/test';
+
+function ok(body: unknown): GuestRequestResult {
+  return { body: JSON.stringify(body), status: 200 };
+}
+
+function refused(message: string): GuestRequestResult {
+  return { body: JSON.stringify({ message }), status: 500 };
+}
+
+function accountBody(
+  isSignedIn: boolean,
+  login: unknown = null,
+  upgradeUri = 'https://antigravity.google/g1-upgrade',
+): unknown {
+  return {
+    auth: isSignedIn
+      ? { account: 'dev@example.com', method: 'Google OAuth', signedIn: true, summary: 'Signed in' }
+      : { signedIn: false, summary: 'Not signed in.' },
+    binaryPath: '/bin/agy',
+    credits: isSignedIn ? { remainingCredits: 25, upgradeUri } : null,
+    installed: true,
+    login,
+    usage: {
+      groups: [
+        {
+          buckets: [
+            { id: 'gemini-5h', remaining_fraction: 0.75, reset_time: '2026-12-11T20:00:00Z', window: '5h' },
+            { id: 'gemini-weekly', remaining_fraction: 0.9, window: 'weekly' },
+          ],
+          name: 'Gemini Models',
+        },
+      ],
+      ok: true,
+    },
+  };
+}
+
+/**
+ * A conversation id as `agy conversations list` prints it (a UUID), which the service's id check accepts.
+ */
+const CONVERSATION_ID = '8f14e45f-ceea-467a-9d6b-2c1f0e5a7b31';
+
+function conversationsBody(title: string): unknown {
+  return {
+    items: [{ id: CONVERSATION_ID, modified: '2026-12-08 16:57', size: '29.7 MB', status: 'idle', title }],
+    totalCount: 1,
+    totalSize: '29.7 MB',
+  };
+}
+
+/**
+ * A pre-compact backup id, a conversation UUID as `agy` lists it.
+ */
+const BACKUP_ID = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
+
+const NO_BACKUPS = { count: 0, items: [], totalSize: '0 B' };
+
+const STATIC: Readonly<Record<string, () => GuestRequestResult>> = {
+  '/conversations/backups': () => {
+    return ok(NO_BACKUPS);
+  },
+  '/diagnostics': () => {
+    return ok({
+      agyVersion: '1.5.29',
+      binaryPath: '/bin/agy',
+      bundledPluginVersion: '0.13.1',
+      changelogNotes: ['Improved speed'],
+      extensionVersion: '0.9.0',
+      globalPlugin: { hasDuplicate: true, location: '/home/dev/.config/opencode/opencode.json' },
+      installed: true,
+    });
+  },
+  '/mcp': () => {
+    return ok({ items: [{ detail: 'stdio · enabled', enabled: true, name: 'fs' }] });
+  },
+  '/models': () => {
+    return ok({
+      items: [
+        { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+        { id: 'claude-opus', name: 'Claude Opus' },
+      ],
+    });
+  },
+  '/plugins': () => {
+    return ok({ items: [{ description: 'Helper', enabled: true, name: 'demo', version: '1.0.0' }] });
+  },
+  '/remote-control': () => {
+    return ok({ active: false, instanceName: 'dev-host', logHint: 'journalctl --user', rawStatus: 'inactive' });
+  },
+};
+
+/**
+ * A stand-in for the local service: `routes` answers by path (and may hold an answer back), everything else answers
+ * from fixtures, and POSTs without a route succeed.
+ *
+ * @param routes Answers by path.
+ *
+ * @returns The `serviceRequest` mock.
+ */
+function makeService(
+  routes: Readonly<Record<string, (request: GuestRequest) => GuestRequestResult | Promise<GuestRequestResult>>>,
+): Mock<PanelHost['serviceRequest']> {
+  function answer(request: GuestRequest): Promise<GuestRequestResult> {
+    const path = request.path.split('?', 1)[0] ?? request.path;
+    const route = Object.hasOwn(routes, path) ? routes[path] : undefined;
+
+    if (route) {
+      return Promise.resolve(route(request));
+    }
+
+    const fixture = request.method === 'GET' && Object.hasOwn(STATIC, path) ? STATIC[path] : undefined;
+
+    return Promise.resolve(fixture ? fixture() : ok({ message: 'Action completed.', ok: true }));
+  }
+
+  return vi.fn<PanelHost['serviceRequest']>(answer);
+}
+
+function makeHost(serviceRequest: PanelHost['serviceRequest']): PanelHost {
+  return {
+    openUrl: vi.fn<PanelHost['openUrl']>(() => Promise.resolve()),
+    serviceRequest,
+    writeClipboard: vi.fn<PanelHost['writeClipboard']>(() => Promise.resolve()),
+  };
+}
+
+function mount(host: PanelHost): MountedView {
+  return mountView(() => <Panel host={host} />);
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.replaceChildren();
+});
+
+describe('Panel', () => {
+  it('signs in with the code, copies with writeClipboard, and signs out after an inline confirmation', async () => {
+    let isSignedIn = false;
+    let login: unknown = null;
+
+    const serviceRequest = makeService({
+      '/account': () => {
+        return ok(accountBody(isSignedIn, login));
+      },
+      '/login/code': () => {
+        isSignedIn = true;
+        login = null;
+
+        return ok({ state: 'succeeded' });
+      },
+      '/login/start': () => {
+        login = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };
+
+        return ok(login);
+      },
+      '/logout': () => {
+        isSignedIn = false;
+
+        return ok({ message: 'Signed out.', ok: true });
+      },
+    });
+
+    const host = makeHost(serviceRequest);
+    const { dispose, root } = mount(host);
+
+    await flush();
+
+    expect(getByRole(root, 'button', 'Sign in with Google')).toBeTruthy();
+
+    getByRole(root, 'button', 'Sign in with Google').click();
+    await flush();
+
+    expect(root.textContent).toContain('https://accounts.google.com/auth');
+
+    getByRole(root, 'button', 'Open sign-in URL').click();
+    getByRole(root, 'button', 'Copy URL').click();
+    await flush();
+
+    expect(host.openUrl).toHaveBeenCalledWith('https://accounts.google.com/auth');
+    expect(host.writeClipboard).toHaveBeenCalledWith('https://accounts.google.com/auth');
+    expect(getByRole(root, 'status', 'Done: Sign-in URL copied.')).toBeTruthy();
+
+    getByRole(root, 'button', 'Complete sign-in').click();
+    await flush();
+
+    expect(getByRole(root, 'alert', 'Error: Paste the authorization code from Google first.')).toBeTruthy();
+
+    await typeInto(getByLabelText(root, 'Authorization code'), 'x'.repeat(513));
+    getByRole(root, 'button', 'Complete sign-in').click();
+
+    await flush();
+
+    expect(getByRole(root, 'alert').textContent).toBe(
+      'Error: The authorization code must be one line of at most 512 characters, without tabs or control characters.',
+    );
+
+    await typeInto(getByLabelText(root, 'Authorization code'), 'valid-code');
+    getByRole(root, 'button', 'Complete sign-in').click();
+
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({ body: '{"code":"valid-code"}', method: 'POST', path: '/login/code' });
+    expect(getByRole(root, 'status', 'Done: Signed in to Antigravity.')).toBeTruthy();
+    expect(root.textContent).toContain('dev@example.com');
+    expect(queryAllByRole(root, 'textbox', 'Authorization code')).toHaveLength(0);
+
+    getByRole(root, 'button', 'Manage G1 credits').click();
+
+    await flush();
+
+    expect(host.openUrl).toHaveBeenCalledWith('https://antigravity.google/g1-upgrade');
+
+    getByRole(root, 'button', 'Sign out').click();
+
+    await flush();
+
+    const confirm = getByRole(root, 'alert');
+
+    expect(confirm.textContent).toContain('Clear saved agy credentials');
+    expect(document.activeElement).toBe(getByRole(confirm, 'button', 'Cancel'));
+    getByRole(confirm, 'button', 'Cancel').click();
+
+    await flush();
+    expect(queryAllByRole(root, 'alert')).toHaveLength(0);
+
+    getByRole(root, 'button', 'Sign out').click();
+    await flush();
+
+    getByRole(getByRole(root, 'alert'), 'button', 'Sign out').click();
+    await flush();
+
+    expect(getByRole(root, 'status', 'Done: Signed out.')).toBeTruthy();
+    expect(getByRole(root, 'button', 'Sign in with Google')).toBeTruthy();
+
+    dispose();
+  });
+
+  it('hides a cancelled sign-in even when the snapshot read before the cancel still shows it', async () => {
+    let isAccountDown = false;
+    let login: unknown = null;
+
+    const serviceRequest = makeService({
+      '/account': () => {
+        return isAccountDown ? refused('Service down') : ok(accountBody(false, login));
+      },
+      '/login/cancel': () => {
+        login = null;
+
+        return ok({ ok: true });
+      },
+      '/login/start': () => {
+        login = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };
+
+        return ok(login);
+      },
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+    getByRole(root, 'button', 'Sign in with Google').click();
+    await flush();
+
+    // A refresh now brings a snapshot that carries the login too.
+    getByRole(root, 'button', 'Refresh').click();
+    await flush();
+    expect(getByLabelText(root, 'Authorization code')).toBeTruthy();
+
+    await typeInto(getByLabelText(root, 'Authorization code'), 'half-typed');
+    getByRole(root, 'button', 'Cancel sign-in').click();
+    await flush();
+
+    expect(queryAllByRole(root, 'textbox', 'Authorization code')).toHaveLength(0);
+    expect(root.textContent).not.toContain('https://accounts.google.com/auth');
+
+    // Cancel again while the refresh after it fails: the old snapshot's login stays hidden.
+    getByRole(root, 'button', 'Sign in with Google').click();
+    await flush();
+
+    getByRole(root, 'button', 'Refresh').click();
+    await flush();
+
+    isAccountDown = true;
+    getByRole(root, 'button', 'Cancel sign-in').click();
+
+    await flush();
+
+    expect(queryAllByRole(root, 'textbox', 'Authorization code')).toHaveLength(0);
+    expect(root.textContent).toContain('Service down');
+
+    // The next snapshot read shows its own login.
+    isAccountDown = false;
+    login = { state: 'awaiting-code', url: 'https://accounts.google.com/other' };
+
+    getByRole(root, 'button', 'Refresh').click();
+    await flush();
+
+    expect(root.textContent).toContain('https://accounts.google.com/other');
+
+    dispose();
+  });
+
+  it('opens only https links and reports host failures', async () => {
+    let login: unknown = { state: 'awaiting-code', url: 'http://accounts.example/auth' };
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(false, login)),
+    });
+
+    const host = makeHost(serviceRequest);
+
+    vi.mocked(host.writeClipboard).mockRejectedValueOnce(new Error('denied'));
+
+    const { dispose, root } = mount(host);
+
+    await flush();
+    getByRole(root, 'button', 'Open sign-in URL').click();
+
+    await flush();
+
+    expect(host.openUrl).not.toHaveBeenCalled();
+    expect(getByRole(root, 'alert', 'Error: Only https links can be opened.')).toBeTruthy();
+
+    getByRole(root, 'button', 'Copy URL').click();
+    await flush();
+
+    expect(getByRole(root, 'alert', 'Error: OpenChamber could not copy the sign-in URL.')).toBeTruthy();
+
+    login = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };
+    vi.mocked(host.openUrl).mockRejectedValueOnce(new Error('blocked'));
+    getByRole(root, 'button', 'Refresh').click();
+
+    await flush();
+    getByRole(root, 'button', 'Open sign-in URL').click();
+
+    await flush();
+
+    expect(host.openUrl).toHaveBeenCalledWith('https://accounts.google.com/auth');
+    expect(getByRole(root, 'alert', 'Error: OpenChamber could not open the link.')).toBeTruthy();
+
+    dispose();
+
+    const unsafe = mount(makeHost(makeService({ '/account': () => ok(accountBody(true, null, 'javascript:alert(1)')) })));
+
+    await flush();
+
+    expect(unsafe.root.textContent).toContain('25');
+    expect(queryAllByRole(unsafe.root, 'button', 'Manage G1 credits')).toHaveLength(0);
+
+    unsafe.dispose();
+  });
+
+  it('reads Remote Control with the Account tab, acts on the daemon, and opens its instance', async () => {
+    let isActive = true;
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/remote-control': (request) => {
+        if (request.method === 'POST') {
+          isActive = false;
+
+          return ok({ message: 'Remote Control daemon stopped.', ok: true });
+        }
+
+        return ok({
+          active: isActive,
+          instanceName: isActive ? 'agamotto-deep-aurora' : '',
+          ...(isActive && { instanceUrl: 'https://antigravity.google.com' }),
+          logHint: 'journalctl --user -u antigravity-cli-daemon.service',
+          rawStatus: isActive ? 'active' : 'inactive',
+        });
+      },
+    });
+
+    const host = makeHost(serviceRequest);
+    const { dispose, root } = mount(host);
+
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/remote-control' });
+    expect(root.textContent).toContain('agamotto-deep-aurora');
+    expect(root.textContent).not.toContain('journalctl');
+
+    getByRole(root, 'button', 'Open in Antigravity').click();
+    await flush();
+    expect(host.openUrl).toHaveBeenCalledWith('https://antigravity.google.com');
+
+    getByRole(root, 'button', 'Stop daemon').click();
+    await flush();
+    getByRole(getByRole(root, 'alert'), 'button', 'Stop daemon').click();
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({
+      body: JSON.stringify({ action: 'stop' }),
+      method: 'POST',
+      path: '/remote-control',
+    });
+
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/remote-control?fresh=1' });
+    expect(getByRole(root, 'status', 'Done: Remote Control daemon stopped.')).toBeTruthy();
+    expect(getByRole(root, 'button', 'Start daemon')).toBeTruthy();
+    expect(queryAllByRole(root, 'button', 'Open in Antigravity')).toHaveLength(0);
+
+    // The daemon action reads only the daemon again, not the account.
+    expect(serviceRequest.mock.calls.filter(([request]) => request.path.startsWith('/account'))).toHaveLength(1);
+
+    getByRole(root, 'tab', 'Maintenance').click();
+    await flush();
+    expect(root.textContent).not.toContain('Remote Control');
+
+    dispose();
+  });
+
+  it('ignores an older conversations answer that arrives after a newer sort', async () => {
+    const bySize = deferred<GuestRequestResult>();
+
+    const serviceRequest = makeService({
+      '/conversations': (request) => (request.path.includes('sort=size') ? bySize.promise : ok(conversationsBody('Oldest Thread'))),
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+
+    getByRole(root, 'tab', 'Maintenance').click();
+
+    await flush();
+
+    await chooseOption(root, 'Sort conversations', 'Oldest first');
+    expect(root.textContent).toContain('Oldest Thread');
+
+    bySize.resolve(ok(conversationsBody('Largest Thread')));
+
+    await flush();
+
+    expect(root.textContent).toContain('Oldest Thread');
+    expect(root.textContent).not.toContain('Largest Thread');
+
+    dispose();
+  });
+
+  it('keeps the refresh spinner until the last read in flight ends', async () => {
+    const account = deferred<GuestRequestResult>();
+    const diagnostics = deferred<GuestRequestResult>();
+
+    const serviceRequest = makeService({
+      '/account': () => account.promise,
+      '/diagnostics': () => diagnostics.promise,
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await flush();
+    expect(getByRole(root, 'button', 'Refresh').getAttribute('aria-busy')).toBe('true');
+
+    diagnostics.resolve(refused('Diagnostics down'));
+    await flush();
+
+    expect(root.textContent).toContain('Diagnostics down');
+    expect(getByRole(root, 'button', 'Refresh').getAttribute('aria-busy')).toBe('true');
+
+    account.resolve(ok(accountBody(true)));
+    await flush();
+
+    expect(getByRole(root, 'button', 'Refresh').hasAttribute('aria-busy')).toBe(false);
+
+    dispose();
+  });
+
+  it('runs Maintenance, Tools, and Diagnostics actions with item names and inline confirmations', async () => {
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/conversations': () => ok(conversationsBody('Large Thread')),
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+    getByRole(root, 'tab', 'Maintenance').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Compact Large Thread').click();
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({
+      body: JSON.stringify({ ids: [CONVERSATION_ID] }),
+      method: 'POST',
+      path: '/conversations/compact',
+    });
+
+    getByRole(root, 'button', 'Delete Large Thread').click();
+    await flush();
+
+    // The question sits in the conversation's own row.
+    const question = getByRole(root, 'alert');
+
+    expect(question.textContent).toContain('Delete "Large Thread" (29.7 MB)?');
+    expect(getByRole(root, 'button', 'Delete Large Thread').closest('.item-row')?.contains(question)).toBe(true);
+    getByRole(question, 'button', 'Delete').click();
+
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({
+      body: JSON.stringify({ ids: [CONVERSATION_ID] }),
+      method: 'POST',
+      path: '/conversations/clean',
+    });
+
+    expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
+    expect(queryAllByRole(root, 'button', 'Start daemon')).toHaveLength(0);
+
+    await chooseOption(root, 'Sort conversations', 'Oldest first');
+
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations?sort=age&limit=0' });
+
+    getByRole(root, 'tab', 'Tools').click();
+    await flush();
+
+    expect(root.textContent).toContain('Gemini 4 Neon');
+    expect(getByRole(root, 'switch', 'fs').getAttribute('aria-checked')).toBe('true');
+
+    getByRole(root, 'button', 'Add server').click();
+    await flush();
+
+    await typeInto(getByLabelText(root, 'Server name'), 'github');
+    await typeInto(getByLabelText(root, 'Command'), 'npx');
+    await typeInto(getByLabelText(root, 'Arguments (optional)'), ' -y  server-github ');
+
+    getByRole(root, 'button', 'Save server').click();
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({
+      body: '{"args":["-y","server-github"],"name":"github","target":"npx","type":"stdio"}',
+      method: 'POST',
+      path: '/mcp/add',
+    });
+
+    expect(queryAllByRole(root, 'textbox', 'Server name')).toHaveLength(0);
+
+    getByRole(root, 'button', 'Remove fs').click();
+    await flush();
+
+    getByRole(getByRole(root, 'alert'), 'button', 'Remove').click();
+    await flush();
+
+    await typeInto(getByLabelText(root, 'Plugin to install'), 'new-plugin');
+    getByRole(root, 'button', 'Install').click();
+
+    await flush();
+    expect(getByLabelText(root, 'Plugin to install').value).toBe('');
+    getByRole(root, 'button', 'Import from Claude').click();
+
+    await flush();
+    getByRole(root, 'button', 'Import from Gemini').click();
+
+    await flush();
+    getByRole(root, 'button', 'Uninstall demo').click();
+
+    await flush();
+    getByRole(getByRole(root, 'alert'), 'button', 'Uninstall').click();
+
+    await flush();
+
+    await typeInto(getByLabelText(root, 'Filter models', 'searchbox'), 'claude');
+    await flush();
+
+    expect(root.textContent).toContain('Claude Opus');
+    expect(root.textContent).not.toContain('Gemini 4 Neon');
+
+    getByRole(root, 'tab', 'Diagnostics').click();
+    await flush();
+
+    expect(root.textContent).toContain('1.5.29');
+    expect(root.textContent).toContain('Duplicate OpenCode plugin detected');
+    expect(root.textContent).toContain('Improved speed');
+
+    getByRole(root, 'button', 'Update agy').click();
+    await flush();
+
+    expect(serviceRequest).not.toHaveBeenCalledWith(expect.objectContaining({ path: '/update' }));
+    expect(root.textContent).toContain('Run agy update?');
+    getByRole(root, 'button', 'Update').click();
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({ body: '{}', method: 'POST', path: '/update' });
+    expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
+
+    getByRole(root, 'tab', 'Account').click();
+    await flush();
+
+    expect(root.textContent).toContain('dev@example.com');
+
+    dispose();
+  });
+
+  it('loads the pre-compact backups with the Maintenance tab and reads them again after a restore', async () => {
+    const remaining = { id: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b', modified: '2026-10-28', size: '2.0 MB', title: 'Billing' };
+
+    let backups: unknown = {
+      count: 2,
+      items: [{ id: BACKUP_ID, modified: '2026-11-02', size: '3.0 MB', title: 'Refactor auth' }, remaining],
+      totalSize: '5.0 MB',
+    };
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/conversations': () => ok(conversationsBody('Large Thread')),
+      '/conversations/backups': () => ok(backups),
+      '/conversations/compact/undo': () => {
+        backups = { count: 1, items: [remaining], totalSize: '2.0 MB' };
+
+        return ok({ message: 'Restored 1 conversation.', ok: true });
+      },
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+    getByRole(root, 'tab', 'Maintenance').click();
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups' });
+    expect(root.textContent).toContain('2 backups · 5.0 MB');
+
+    getByRole(root, 'button', 'Restore Refactor auth').click();
+    await flush();
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith({
+      body: JSON.stringify({ ids: [BACKUP_ID] }),
+      method: 'POST',
+      path: '/conversations/compact/undo',
+    });
+
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups?fresh=1' });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations?sort=size&limit=0&fresh=1' });
+    expect(getByRole(root, 'status', 'Done: Restored 1 conversation.')).toBeTruthy();
+    expect(root.textContent).toContain('1 backup · 2.0 MB');
+    expect(queryAllByRole(root, 'button', 'Restore Refactor auth')).toHaveLength(0);
+    expect(getByRole(root, 'button', 'Restore Billing')).toBeTruthy();
+
+    dispose();
+  });
+
+  it('shows each failed resource in its own banner while the others load', async () => {
+    const serviceRequest = makeService({
+      '/account': () => refused('Service down'),
+      '/models': () => refused('Models down'),
+      '/plugins': () => refused('Plugins down'),
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+
+    expect(root.textContent).toContain('Service unavailable');
+    expect(root.textContent).toContain('Service down');
+
+    getByRole(root, 'tab', 'Tools').click();
+    await flush();
+
+    expect(root.textContent).toContain('Plugins unavailable');
+    expect(root.textContent).toContain('Plugins down');
+    expect(root.textContent).toContain('Models down');
+    expect(getByRole(root, 'switch', 'fs')).toBeTruthy();
+    expect(root.querySelectorAll('.skeleton')).toHaveLength(0);
+
+    dispose();
+
+    const missing = mount(
+      makeHost(
+        makeService({
+          '/account': () =>
+            ok({
+              auth: { signedIn: false, summary: 'agy missing' },
+              binaryPath: null,
+              credits: null,
+              installed: false,
+              login: null,
+              usage: { error: 'agy not installed', installed: false, ok: false },
+            }),
+        }),
+      ),
+    );
+
+    await flush();
+
+    expect(missing.root.textContent).toContain('agy CLI not found');
+    missing.dispose();
+  });
+
+  it('resumes following a sign-in started before a tab switch', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const start = deferred<GuestRequestResult>();
+    let login: unknown = null;
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(false, login)),
+      '/login/start': () => {
+        login = { state: 'starting' };
+
+        return start.promise;
+      },
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await vi.advanceTimersByTimeAsync(10);
+    getByRole(root, 'button', 'Sign in with Google').click();
+
+    await vi.advanceTimersByTimeAsync(10);
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await vi.advanceTimersByTimeAsync(10);
+
+    // `agy` answers while the Account tab is gone.
+    start.resolve(ok({ state: 'starting' }));
+    await vi.advanceTimersByTimeAsync(10);
+
+    getByRole(root, 'tab', 'Account').click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(getByRole(root, 'status', 'Waiting for agy to print the sign-in URL…')).toBeTruthy();
+
+    login = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(serviceRequest).toHaveBeenLastCalledWith({ method: 'GET', path: '/account?fresh=1' });
+    expect(getByLabelText(root, 'Authorization code')).toBeTruthy();
+
+    dispose();
+  });
+
+  it('keeps an action busy while its job is pending, then shows its result', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const jobId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/jobs': () => ok({ message: 'agy updated.', ok: true }),
+      '/update': () => ({ body: JSON.stringify({ jobId, pending: true }), status: 202 }),
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await vi.advanceTimersByTimeAsync(10);
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await vi.advanceTimersByTimeAsync(10);
+    getByRole(root, 'button', 'Update agy').click();
+
+    await vi.advanceTimersByTimeAsync(10);
+    getByRole(root, 'button', 'Update').click();
+
+    await vi.advanceTimersByTimeAsync(10);
+    expect(getByRole(root, 'button', 'Updating agy…').hasAttribute('disabled')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: `/jobs?id=${jobId}` });
+    expect(getByRole(root, 'status', 'Done: agy updated.')).toBeTruthy();
+
+    dispose();
+  });
+
+  it('shows the Service message when an action is refused as busy', async () => {
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/mcp/remove': () => ({
+        body: JSON.stringify({ error: 'BUSY', message: 'Another action on fs is running.' }),
+        status: 409,
+      }),
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+    getByRole(root, 'tab', 'Tools').click();
+
+    await flush();
+    getByRole(root, 'button', 'Remove fs').click();
+
+    await flush();
+    getByRole(getByRole(root, 'alert'), 'button', 'Remove').click();
+
+    await flush();
+    expect(getByRole(root, 'alert', 'Error: Another action on fs is running.')).toBeTruthy();
+
+    dispose();
+  });
+
+  it('drops answers that arrive after the Panel is gone', async () => {
+    const account = deferred<GuestRequestResult>();
+    const { dispose, root } = mount(makeHost(makeService({ '/account': () => account.promise })));
+
+    await flush();
+    dispose();
+
+    account.resolve(ok(accountBody(true)));
+    await flush();
+
+    expect(root.textContent).toBe('');
+  });
+});

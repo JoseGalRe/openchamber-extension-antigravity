@@ -1,0 +1,200 @@
+html {
+  overflow-y: scroll;
+}
+
+body {
+  padding: 12px;
+}
+
+html[data-surface="page"] body {
+  padding: 20px 28px;
+}
+
+html[data-surface="page"] #root {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+@media (max-width: 600px) {
+  html[data-surface="page"] body {
+    padding: 12px;
+  }
+}
+
+/* The shell is the query container: a tab's sections go in two columns by the Panel's own width, so the rail and a
+   narrow drawer keep one column whatever the window size. */
+.panel-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  container: panel / inline-size;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
+}
+
+.quota-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.quota-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.login-url-box {
+  padding: 8px 10px;
+  border: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--oc-fg, #e6e7ea) 4%, transparent);
+  word-break: break-all;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.item-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--oc-border, rgba(128, 128, 128, 0.22));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--oc-fg, #e6e7ea) 2%, transparent);
+}
+
+.item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.item-head-control {
+  flex: none;
+}
+
+.item-head-control label {
+  width: auto;
+}
+
+.item-detail {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+
+.preview-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.preview-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.preview-item .truncate {
+  flex: 1;
+}
+
+.preview-item .num {
+  flex: none;
+}
+
+/* Conversation rows and preview lists: smaller text, so a title and its meta fit a row; buttons keep their size. */
+.conversation-title {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.conversation-row .conversation-meta,
+.preview-item .conversation-meta {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.quota-low {
+  font-weight: 600;
+}
+
+.install-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.changelog-list {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 72ch;
+}
+
+/* Narrow, a tab stacks its sections as before. Wide, they pair in two columns; a wide section (a long list) and
+   anything else the tab shows directly (a banner, a skeleton, an outcome) span both. Without container queries the
+   tab keeps one column. */
+@container panel (min-width: 720px) {
+  .tab-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    align-items: start;
+  }
+
+  .tab-grid > .section {
+    margin-top: 0;
+  }
+
+  .tab-grid > :not(.section),
+  .tab-grid > .section-wide {
+    grid-column: 1 / -1;
+  }
+}

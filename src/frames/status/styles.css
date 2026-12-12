@@ -1,0 +1,75 @@
+body {
+  padding: 2px 4px 6px;
+}
+
+.status-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.status-shell > :not(.status-toolbar) {
+  padding-inline: 8px;
+}
+
+.status-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--oc-elevated, color-mix(in srgb, var(--oc-fg, #e6e7ea) 6%, transparent));
+}
+
+.status-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.status-toolbar .icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+.status-warning {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--oc-error-text, var(--oc-error, #e05252));
+  font-size: 12px;
+}
+
+.status-warning strong {
+  font-weight: 600;
+}
+
+.status-meters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.status-meter-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .status-toolbar .icon-button {
+    width: 32px;
+    height: 32px;
+  }
+}
