@@ -1,7 +1,21 @@
 import * as z from 'zod/mini';
 
-import type { AgyBinary } from '../cli/cli.types.ts';
-import type { CachedReading, CommandResult, Probe, UsageReader, UsageReaderOptions, UsageReading } from './usage.types.ts';
+import { firstNonEmptyLine } from '../cli/cli.ts';
+
+import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
+import type {
+  ArgsRunner,
+  CachedReading,
+  CommandFailureCause,
+  CommandResult,
+  HelpProbe,
+  NativeUsageCheck,
+  PrintRunner,
+  Probe,
+  UsageReader,
+  UsageReaderOptions,
+  UsageReading,
+} from './usage.types.ts';
 
 /**
  * How long a reading, successful or not, answers later reads.
@@ -13,6 +27,36 @@ export const READING_TTL_MS = 60_000;
  */
 export const RUN_TIMEOUT_MS = 8000;
 
+/**
+ * Time limit of `agy --help`, which answers at once, offline. A read whose `--help` runs out of it stops there, so a
+ * request takes at most this, or this and `usage --json`, or `/help` and `/usage` on the print path.
+ */
+export const NATIVE_HELP_TIMEOUT_MS = 3000;
+
+/**
+ * Why a read stopped after a `usage --json` answered as a model turn or another command.
+ */
+const NATIVE_TURN = 'agy did not run usage --json as a command. The next read uses /usage.';
+
+/**
+ * The native usage read: the same JSON as `agy --print /usage --output-format json` (agy 1.5.29).
+ */
+const NATIVE_USAGE_ARGS: readonly string[] = ['usage', '--json'];
+
+/**
+ * Why a build that lists no `/usage` gets no usage read.
+ */
+const NO_USAGE = 'This agy has no /usage command. Update agy, then restart OpenChamber.';
+
+/**
+ * The `/help` failures that say the build is unfit, so it is never asked again: a real `/help` answers at once,
+ * offline, as the `help` command.
+ */
+const UNFIT_HELP_CAUSES: ReadonlySet<CommandFailureCause> = new Set(['status', 'timeout', 'turn']);
+
+/**
+ * The envelope `agy --print <slash> --output-format json` answers with.
+ */
 const printResultSchema = z.object({
   command: z.optional(
     z.object({
@@ -24,14 +68,23 @@ const printResultSchema = z.object({
   status: z.string(),
 });
 
+/**
+ * The JSON of an `AGY_ERROR:` line on stderr.
+ */
 const agyErrorSchema = z.object({
   short_error: z.string(),
 });
 
+/**
+ * `/help`'s `command.data`.
+ */
 const helpDataSchema = z.object({
   commands: z.array(z.object({ name: z.string() })),
 });
 
+/**
+ * One Quota window in `/usage`'s `command.data`.
+ */
 const usageBucketSchema = z.object({
   id: z.string(),
   remaining_fraction: z.number(),
@@ -39,11 +92,17 @@ const usageBucketSchema = z.object({
   window: z.string(),
 });
 
+/**
+ * One Model group in `/usage`'s `command.data`.
+ */
 const usageGroupSchema = z.object({
   buckets: z.array(usageBucketSchema),
   name: z.string(),
 });
 
+/**
+ * `/usage`'s `command.data`.
+ */
 const usageDataSchema = z.object({
   groups: z.array(usageGroupSchema),
 });
@@ -56,11 +115,7 @@ const usageDataSchema = z.object({
  * @returns The first meaningful line, or an empty string.
  */
 function firstLine(text: string): string {
-  const line
-    = text
-      .split(/\r?\n/)
-      .find((candidate) => candidate.trim().length > 0)
-      ?.trim() ?? '';
+  const line = firstNonEmptyLine(text);
 
   if (!line.startsWith('AGY_ERROR:')) {
     return line;
@@ -77,48 +132,53 @@ function firstLine(text: string): string {
   }
 }
 
-async function runCommand(options: UsageReaderOptions, binary: AgyBinary, name: string): Promise<CommandResult> {
-  // A real `/help` answers at once, offline: a slow or failed one was a model turn.
-  const isProbe = name === 'help';
-  const run = await options.run(binary, `/${name}`, RUN_TIMEOUT_MS);
-
-  if (run.kind === 'timeout') {
-    return { error: `agy did not answer /${name} in time.`, ok: false, unfit: isProbe };
+/**
+ * Reads one command's JSON answer and keeps its `command.data` only when `agy` ran it as that command.
+ *
+ * @param answer How the run ended.
+ * @param name The command's name, such as `usage`.
+ * @param label How the messages name what ran, such as `/usage` or `usage --json`.
+ *
+ * @returns The command's data, or why there is none.
+ */
+function readCommandAnswer(answer: AgyRun, name: string, label: string): CommandResult {
+  if (answer.kind === 'timeout') {
+    return { cause: 'timeout', error: `agy did not answer ${label} in time.`, ok: false };
   }
 
-  if (run.kind === 'failed') {
-    return { error: `agy could not start: ${run.message}`, ok: false, unfit: false };
+  if (answer.kind === 'failed') {
+    return { cause: 'start', error: `agy could not start: ${answer.message}`, ok: false };
   }
 
   let output: unknown;
 
   try {
-    output = JSON.parse(run.stdout);
+    output = JSON.parse(answer.stdout);
   } catch {
-    const detail = firstLine(run.stderr) || firstLine(run.stdout) || `exit code ${run.code}`;
+    const detail = firstLine(answer.stderr) || firstLine(answer.stdout) || `exit code ${answer.code}`;
 
-    return { error: `agy failed on /${name}: ${detail}`, ok: false, unfit: false };
+    return { cause: 'output', error: `agy failed on ${label}: ${detail}`, ok: false };
   }
 
   const result = printResultSchema.safeParse(output);
 
   if (!result.success) {
-    return { error: `agy answered /${name} in a shape this extension does not know.`, ok: false, unfit: false };
+    return { cause: 'output', error: `agy answered ${label} in a shape this extension does not know.`, ok: false };
   }
 
   const { command, response = '', status } = result.data;
 
   if (status !== 'SUCCESS') {
-    const detail = firstLine(run.stderr) || firstLine(response) || status;
+    const detail = firstLine(answer.stderr) || firstLine(response) || status;
 
-    return { error: `agy failed on /${name}: ${detail}`, ok: false, unfit: isProbe };
+    return { cause: 'status', error: `agy failed on ${label}: ${detail}`, ok: false };
   }
 
   if (command?.name !== name) {
     return {
-      error: `agy did not run /${name} as a command, so it is no longer asked for usage. Update agy, then restart OpenChamber.`,
+      cause: 'turn',
+      error: `agy did not run ${label} as a command, so it is no longer asked. Update agy, then restart OpenChamber.`,
       ok: false,
-      unfit: true,
     };
   }
 
@@ -126,8 +186,160 @@ async function runCommand(options: UsageReaderOptions, binary: AgyBinary, name: 
 }
 
 /**
- * Makes the usage reader. `/usage` runs only on an `agy` build whose `/help` lists it, and a build that answered either
- * command as a model turn is never asked again (ADR-0003).
+ * Runs one slash command and keeps its `command.data` only when `agy` ran it as that command.
+ *
+ * @param run How to run `agy` in print mode.
+ * @param binary The executable to run.
+ * @param name The command's name without its slash, such as `usage`.
+ *
+ * @returns The command's data, or why there is none.
+ */
+export async function runSlashCommand(run: PrintRunner, binary: AgyBinary, name: string): Promise<CommandResult> {
+  return readCommandAnswer(await run(binary, `/${name}`, RUN_TIMEOUT_MS), name, `/${name}`);
+}
+
+/**
+ * The subcommands `agy --help` lists in its `Available subcommands:` block (agy 1.5.29): the first word of each
+ * indented line after it, up to the first line that is not indented.
+ *
+ * @param text Everything `agy --help` printed.
+ *
+ * @returns The subcommand names, or none when there is no such block.
+ */
+export function parseSubcommands(text: string): readonly string[] {
+  const names: string[] = [];
+
+  let isInBlock = false;
+
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === 'Available subcommands:') {
+      isInBlock = true;
+
+      continue;
+    }
+
+    if (!isInBlock) {
+      continue;
+    }
+
+    const name = /^\s+([a-z][\w-]*)(?:\s|$)/i.exec(line)?.[1];
+
+    if (name) {
+      names.push(name);
+    } else if (line.trim()) {
+      isInBlock = false;
+    }
+  }
+
+  return names;
+}
+
+/**
+ * Makes the `/help` Probe: `/help` runs once per `agy` build, shared by every slash command the Service runs. A build
+ * whose `/help` timed out, failed or ran as a model turn (a real `/help` answers at once, offline) is never asked
+ * again (ADR-0003).
+ *
+ * @param run How to run `agy` in print mode.
+ *
+ * @returns The Probe.
+ */
+export function createHelpProbe(run: PrintRunner): HelpProbe {
+  const probes = new Map<string, Probe>();
+  const inFlight = new Map<string, Promise<Probe>>();
+
+  async function runProbe(binary: AgyBinary): Promise<Probe> {
+    try {
+      const help = await runSlashCommand(run, binary, 'help');
+
+      if (!help.ok) {
+        const failed: Probe = { error: help.error, fit: false };
+
+        if (UNFIT_HELP_CAUSES.has(help.cause)) {
+          probes.set(binary.identity, failed);
+        }
+
+        return failed;
+      }
+
+      const listed = helpDataSchema.safeParse(help.data);
+      const commands = Array.from(listed.success ? listed.data.commands : [], (command) => command.name);
+
+      const decided: Probe = { commands, fit: true };
+
+      probes.set(binary.identity, decided);
+
+      return decided;
+    } finally {
+      inFlight.delete(binary.identity);
+    }
+  }
+
+  function check(binary: AgyBinary): Promise<Probe> {
+    const known = probes.get(binary.identity);
+
+    if (known) {
+      return Promise.resolve(known);
+    }
+
+    const pending = inFlight.get(binary.identity) ?? runProbe(binary);
+
+    inFlight.set(binary.identity, pending);
+
+    return pending;
+  }
+
+  function dropCommand(binary: AgyBinary, name: string): void {
+    const known = probes.get(binary.identity);
+
+    if (!known?.fit) {
+      return;
+    }
+
+    const commands: string[] = [];
+
+    for (const command of known.commands) {
+      if (command !== name) {
+        commands.push(command);
+      }
+    }
+
+    probes.set(binary.identity, { commands, fit: true });
+  }
+
+  function markUnfit(binary: AgyBinary, error: string): void {
+    probes.set(binary.identity, { error, fit: false });
+  }
+
+  return { check, dropCommand, markUnfit };
+}
+
+/**
+ * A usage answer as a reading: its groups, or why there are none.
+ *
+ * @param usage What `/usage` or `usage --json` gave.
+ * @param label How the message names what ran, such as `/usage`.
+ *
+ * @returns The reading.
+ */
+function toReading(usage: CommandResult, label: string): UsageReading {
+  if (!usage.ok) {
+    return { error: usage.error, installed: true, ok: false };
+  }
+
+  const data = usageDataSchema.safeParse(usage.data);
+
+  return data.success
+    ? { groups: data.data.groups, ok: true }
+    : { error: `agy answered ${label} in a shape this extension does not know.`, installed: true, ok: false };
+}
+
+/**
+ * Makes the usage reader. On an `agy` build whose `--help` lists `usage` (asked once per build), it reads
+ * `agy usage --json`; otherwise `/usage` runs only on a build whose `/help` lists it. A `--help` that times out, or a
+ * `usage --json` answered as a model turn, ends that read with a failed reading, and later reads take the print path
+ * for the build; a `--help` that could not start is asked again. A `/usage` answered as a model turn makes the build
+ * unfit (ADR-0003). Each request runs at most `--help` and `usage --json`, or `/help` and `/usage`. The Probe is
+ * shared when `options.probe` is given.
  *
  * @param options How to find and run `agy`, and the clock.
  *
@@ -135,40 +347,72 @@ async function runCommand(options: UsageReaderOptions, binary: AgyBinary, name: 
  */
 export function createUsageReader(options: UsageReaderOptions): UsageReader {
   const now = options.now ?? Date.now;
-  const probes = new Map<string, Probe>();
+  const probe = options.probe ?? createHelpProbe(options.run);
+  // Per build identity: whether `agy --help` lists `usage` and `usage --json` has not answered as a model turn.
+  const nativeUsage = new Map<string, boolean>();
 
   let cached: CachedReading | null = null;
   let inFlight: null | Promise<UsageReading> = null;
 
-  async function probe(binary: AgyBinary): Promise<Probe> {
-    const known = probes.get(binary.identity);
+  async function checkNativeUsage(runArgs: ArgsRunner, binary: AgyBinary): Promise<NativeUsageCheck> {
+    const known = nativeUsage.get(binary.identity);
 
-    if (known) {
-      return known;
+    if (known !== undefined) {
+      return { answered: true, isListed: known };
     }
 
-    const help = await runCommand(options, binary, 'help');
+    const help = await runArgs(binary, ['--help'], NATIVE_HELP_TIMEOUT_MS);
 
-    if (!help.ok) {
-      const failed: Probe = { error: help.error, fit: false };
-
-      if (help.unfit) {
-        probes.set(binary.identity, failed);
-      }
-
-      return failed;
+    // A process that could not start says nothing about the build: the next read asks again.
+    if (help.kind === 'failed') {
+      return { answered: false, error: `agy could not start: ${help.message}` };
     }
 
-    const listed = helpDataSchema.safeParse(help.data);
-    const fit = listed.success && listed.data.commands.some((command) => command.name === 'usage');
+    // A timed-out `--help` counts as not listing `usage`: the next read takes the print path.
+    if (help.kind === 'timeout') {
+      nativeUsage.set(binary.identity, false);
 
-    const decided: Probe = fit
-      ? { fit }
-      : { error: 'This agy has no /usage command. Update agy, then restart OpenChamber.', fit };
+      return { answered: false, error: 'agy did not answer --help in time.' };
+    }
 
-    probes.set(binary.identity, decided);
+    const isListed = help.code === 0 && parseSubcommands(`${help.stdout}\n${help.stderr}`).includes('usage');
 
-    return decided;
+    nativeUsage.set(binary.identity, isListed);
+
+    return { answered: true, isListed };
+  }
+
+  async function readNative(runArgs: ArgsRunner, binary: AgyBinary): Promise<UsageReading> {
+    const usage = readCommandAnswer(await runArgs(binary, NATIVE_USAGE_ARGS, RUN_TIMEOUT_MS), 'usage', 'usage --json');
+
+    if (usage.ok || usage.cause !== 'turn') {
+      return toReading(usage, 'usage --json');
+    }
+
+    // Never again for this build; the print path waits for the next read, so the request stays short.
+    nativeUsage.set(binary.identity, false);
+
+    return { error: NATIVE_TURN, installed: true, ok: false };
+  }
+
+  async function readPrinted(binary: AgyBinary): Promise<UsageReading> {
+    const probed = await probe.check(binary);
+
+    if (!probed.fit) {
+      return { error: probed.error, installed: true, ok: false };
+    }
+
+    if (!probed.commands.includes('usage')) {
+      return { error: NO_USAGE, installed: true, ok: false };
+    }
+
+    const usage = await runSlashCommand(options.run, binary, 'usage');
+
+    if (!usage.ok && usage.cause === 'turn') {
+      probe.markUnfit(binary, usage.error);
+    }
+
+    return toReading(usage, '/usage');
   }
 
   async function read(): Promise<UsageReading> {
@@ -182,27 +426,17 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
       };
     }
 
-    const probed = await probe(binary);
-
-    if (!probed.fit) {
-      return { error: probed.error, installed: true, ok: false };
+    if (!options.runArgs) {
+      return readPrinted(binary);
     }
 
-    const usage = await runCommand(options, binary, 'usage');
+    const native = await checkNativeUsage(options.runArgs, binary);
 
-    if (!usage.ok) {
-      if (usage.unfit) {
-        probes.set(binary.identity, { error: usage.error, fit: false });
-      }
-
-      return { error: usage.error, installed: true, ok: false };
+    if (!native.answered) {
+      return { error: native.error, installed: true, ok: false };
     }
 
-    const data = usageDataSchema.safeParse(usage.data);
-
-    return data.success
-      ? { groups: data.data.groups, ok: true }
-      : { error: 'agy answered /usage in a shape this extension does not know.', installed: true, ok: false };
+    return native.isListed ? readNative(options.runArgs, binary) : readPrinted(binary);
   }
 
   async function readOnce(): Promise<UsageReading> {

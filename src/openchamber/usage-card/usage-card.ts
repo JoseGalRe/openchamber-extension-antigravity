@@ -43,17 +43,25 @@ function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
 }
 
 function isGeminiGroup(group: UsageGroup): boolean {
-  return group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
+  for (const bucket of group.buckets) {
+    if (bucket.id.startsWith('gemini-')) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
   const windows: Record<string, QuotaProviderWindow> = {};
 
   for (const { key, seconds, window } of WINDOWS) {
-    const bucket = group.buckets.find((candidate) => candidate.window === window);
+    for (const bucket of group.buckets) {
+      if (bucket.window === window) {
+        windows[key] = toWindow(bucket, seconds);
 
-    if (bucket) {
-      windows[key] = toWindow(bucket, seconds);
+        break;
+      }
     }
   }
 
@@ -122,16 +130,24 @@ export function usageCard(reading: UsageReading): QuotaProviderUsageData {
     return failedCard(reading.error, reading.installed);
   }
 
-  const group = reading.groups.find((candidate) => isGeminiGroup(candidate));
+  let group: undefined | UsageGroup;
+
+  for (const candidate of reading.groups) {
+    if (isGeminiGroup(candidate)) {
+      group = candidate;
+
+      break;
+    }
+  }
 
   if (!group) {
-    return failedCard('agy\'s /usage has no Gemini group.');
+    return failedCard(`agy's /usage has no Gemini group.`);
   }
 
   const gemini = windowsOf(group);
 
   if (Object.keys(gemini).length === 0) {
-    return failedCard('agy\'s /usage has no Gemini windows.');
+    return failedCard(`agy's /usage has no Gemini windows.`);
   }
 
   const windows: Record<string, QuotaProviderWindow> = {};

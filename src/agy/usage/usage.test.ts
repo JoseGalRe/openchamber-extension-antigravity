@@ -1,13 +1,20 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { findAgy, runAgy } from '../cli/cli.ts';
+import { findAgy, runAgy, runAgyArgs } from '../cli/cli.ts';
 
-import { createUsageReader, READING_TTL_MS, RUN_TIMEOUT_MS } from './usage.ts';
+import {
+  createHelpProbe,
+  createUsageReader,
+  NATIVE_HELP_TIMEOUT_MS,
+  parseSubcommands,
+  READING_TTL_MS,
+  RUN_TIMEOUT_MS,
+} from './usage.ts';
 
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
 
@@ -221,5 +228,313 @@ describe('createUsageReader', () => {
     });
 
     await rm(folder, { force: true, recursive: true });
+  });
+});
+
+/**
+ * `agy --help` output whose `Available subcommands:` block lists `names`.
+ *
+ * @param names The subcommands to list.
+ *
+ * @returns The run.
+ */
+function nativeHelp(names: readonly string[]): AgyRun {
+  const lines = names.map((name) => `  ${name.padEnd(16)}Does ${name}`);
+
+  return { code: 0, kind: 'exited', stderr: '', stdout: `Usage: agy\n\nAvailable subcommands:\n${lines.join('\n')}\n` };
+}
+
+/**
+ * A reader over scripted print and native runs, with what it ran in `asked` (native runs as their joined arguments).
+ *
+ * @param answers Map of slash commands or joined native arguments to scripted run results.
+ *
+ * @returns The scripted reader, recorded runs, and controllable clock.
+ */
+function scriptedNative(answers: Record<string, AgyRun[]>) {
+  const asked: string[] = [];
+  const clock = { now: 0 };
+
+  function next(key: string): Promise<AgyRun> {
+    asked.push(key);
+
+    const answer = answers[key]?.shift();
+
+    return answer ? Promise.resolve(answer) : Promise.reject(new Error(`unexpected ${key}`));
+  }
+
+  function runArgs(_binary: AgyBinary, args: readonly string[], timeoutMs: number): Promise<AgyRun> {
+    expect(timeoutMs).toBe(args[0] === '--help' ? NATIVE_HELP_TIMEOUT_MS : RUN_TIMEOUT_MS);
+
+    return next(args.join(' '));
+  }
+
+  const read = createUsageReader({
+    locate: () => Promise.resolve(BINARY),
+    now: () => clock.now,
+    run: (_binary, slash) => next(slash),
+    runArgs,
+  });
+
+  return { asked, clock, read };
+}
+
+describe('parseSubcommands', () => {
+  it('lists the indented names of the Available subcommands block only', () => {
+    const help = [
+      'Usage: agy [options]',
+      '  --print <prompt>  Not a subcommand',
+      'Available subcommands:',
+      '  acp            Run as an ACP server',
+      '',
+      '  usage          Show quota usage',
+      '  mic-serve',
+      '  --flag         Not a name',
+      'Learn more: https://antigravity.google',
+      '  later          Not in the block',
+    ].join('\n');
+
+    expect(parseSubcommands(help)).toEqual(['acp', 'usage', 'mic-serve']);
+    expect(parseSubcommands('Usage: agy\n  usage  Show quota usage\n')).toEqual([]);
+  });
+});
+
+describe('createUsageReader with native usage', () => {
+  it('reads agy usage --json when agy --help lists usage, asking --help once per build', async () => {
+    const { asked, clock, read } = scriptedNative({
+      '--help': [nativeHelp(['models', 'usage'])],
+      'usage --json': [USAGE, USAGE],
+    });
+
+    await expect(read()).resolves.toEqual({ groups: GROUPS, ok: true });
+
+    clock.now += READING_TTL_MS - 1;
+
+    await read();
+
+    clock.now += 1;
+
+    await expect(read()).resolves.toEqual({ groups: GROUPS, ok: true });
+    expect(asked).toEqual(['--help', 'usage --json', 'usage --json']);
+  });
+
+  it('takes the /help and /usage path in the same read when --help answers without usage', async () => {
+    for (const help of [
+      nativeHelp(['models']),
+      { code: 1, kind: 'exited', stderr: 'Available subcommands:\n  usage  Show\n', stdout: '' } as const,
+    ]) {
+      const { asked, clock, read } = scriptedNative({ '--help': [help], '/help': [HELP], '/usage': [USAGE, USAGE] });
+
+      await expect(read()).resolves.toEqual({ groups: GROUPS, ok: true });
+
+      clock.now += READING_TTL_MS;
+
+      await read();
+      expect(asked).toEqual(['--help', '/help', '/usage', '/usage']);
+    }
+  });
+
+  it('ends the read when --help times out, within 3 seconds, and takes the print path on later reads', async () => {
+    expect(NATIVE_HELP_TIMEOUT_MS).toBe(3000);
+
+    const { asked, clock, read } = scriptedNative({ '--help': [{ kind: 'timeout' }], '/help': [HELP], '/usage': [USAGE] });
+
+    await expect(read()).resolves.toEqual({ error: 'agy did not answer --help in time.', installed: true, ok: false });
+    expect(asked).toEqual(['--help']);
+
+    clock.now += READING_TTL_MS - 1;
+
+    await read();
+    expect(asked).toEqual(['--help']);
+
+    clock.now += 1;
+
+    await expect(read()).resolves.toEqual({ groups: GROUPS, ok: true });
+    expect(asked).toEqual(['--help', '/help', '/usage']);
+  });
+
+  it('ends the read when --help cannot start, asks it again later, and reads --help from stderr too', async () => {
+    const { asked, clock, read } = scriptedNative({
+      '--help': [
+        { kind: 'failed', message: 'EACCES' },
+        { code: 0, kind: 'exited', stderr: 'Available subcommands:\n  usage  Show\n', stdout: '' },
+      ],
+      'usage --json': [USAGE],
+    });
+
+    await expect(read()).resolves.toEqual({ error: 'agy could not start: EACCES', installed: true, ok: false });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ ok: true });
+    expect(asked).toEqual(['--help', '--help', 'usage --json']);
+  });
+
+  it('ends the read when usage --json answers as a model turn or another command, then uses the print path', async () => {
+    for (const native of [TURN, answered('help', {})]) {
+      const { asked, clock, read } = scriptedNative({
+        '--help': [nativeHelp(['usage'])],
+        '/help': [HELP],
+        '/usage': [USAGE, USAGE],
+        'usage --json': [native],
+      });
+
+      await expect(read()).resolves.toEqual({
+        error: 'agy did not run usage --json as a command. The next read uses /usage.',
+        installed: true,
+        ok: false,
+      });
+
+      clock.now += READING_TTL_MS;
+
+      await expect(read()).resolves.toEqual({ groups: GROUPS, ok: true });
+
+      clock.now += READING_TTL_MS;
+
+      await read();
+      expect(asked).toEqual(['--help', 'usage --json', '/help', '/usage', '/usage']);
+    }
+  });
+
+  it('answers a failed usage --json as a failed read and tries it again later', async () => {
+    const { asked, clock, read } = scriptedNative({
+      '--help': [nativeHelp(['usage'])],
+      'usage --json': [
+        { kind: 'timeout' },
+        { code: 1, kind: 'exited', stderr: 'AGY_ERROR: {"short_error":"not signed in"}\n', stdout: '' },
+        answered('usage', { groups: 1 }),
+        USAGE,
+      ],
+    });
+
+    await expect(read()).resolves.toEqual({ error: 'agy did not answer usage --json in time.', installed: true, ok: false });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ error: 'agy failed on usage --json: not signed in' });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({
+      error: 'agy answered usage --json in a shape this extension does not know.',
+    });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({ ok: true });
+    expect(asked).toEqual(['--help', 'usage --json', 'usage --json', 'usage --json', 'usage --json']);
+  });
+
+  it.skipIf(process.platform === 'win32')('reads natively through an agy process, by print without it', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'antigravity-usage-'));
+    const bin = join(folder, 'bin');
+    const log = join(folder, 'args.log');
+
+    await mkdir(bin);
+    await writeFile(join(bin, 'agy'), `#!/bin/sh\nexec "${process.execPath}" "${FAKE_AGY}" "$@"\n`);
+    await chmod(join(bin, 'agy'), 0o755);
+
+    for (const mode of ['ok', 'no-native-usage']) {
+      const env = { FAKE_AGY: mode, FAKE_AGY_LOG: log, PATH: bin };
+
+      const read = createUsageReader({
+        locate: () => findAgy(env),
+        run: (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, env),
+        runArgs: (binary, args, timeoutMs) => runAgyArgs(binary, args, timeoutMs, env),
+      });
+
+      await expect(read()).resolves.toMatchObject({
+        groups: [{ name: 'Gemini Models' }, { name: 'Claude and GPT models' }],
+        ok: true,
+      });
+    }
+
+    const logged = await readFile(log, 'utf8');
+    const lines = logged.trim().split('\n');
+
+    expect(lines.map((line) => line.split(' --output-format', 1)[0])).toEqual([
+      '--help',
+      'usage --json',
+      '--help',
+      '--print /help',
+      '--print /usage',
+    ]);
+
+    await rm(folder, { force: true, recursive: true });
+  });
+});
+
+describe('createHelpProbe', () => {
+  it('runs /help once per build for every caller, even callers that arrive while it runs', async () => {
+    const asked: string[] = [];
+    const answer = Promise.withResolvers<AgyRun>();
+
+    function run(_binary: AgyBinary, slash: string): Promise<AgyRun> {
+      asked.push(slash);
+
+      return answer.promise;
+    }
+
+    const probe = createHelpProbe(run);
+    const first = probe.check(BINARY);
+    const second = probe.check(BINARY);
+
+    answer.resolve(answered('help', { commands: [{ name: 'credits' }, { name: 'usage' }] }));
+
+    await expect(first).resolves.toEqual({ commands: ['credits', 'usage'], fit: true });
+    await expect(second).resolves.toEqual({ commands: ['credits', 'usage'], fit: true });
+    await expect(probe.check(BINARY)).resolves.toEqual({ commands: ['credits', 'usage'], fit: true });
+    expect(asked).toEqual(['/help']);
+  });
+
+  it('drops one command or marks the whole build unfit, and lists nothing from a list it does not know', async () => {
+    const other: AgyBinary = { identity: '/other/agy:1:1', path: '/other/agy' };
+
+    function run(binary: AgyBinary): Promise<AgyRun> {
+      const commands = binary === other ? 'all' : [{ name: 'credits' }, { name: 'usage' }];
+
+      return Promise.resolve(answered('help', { commands }));
+    }
+
+    const probe = createHelpProbe(run);
+
+    // Nothing decided yet: dropping is a no-op.
+    probe.dropCommand(BINARY, 'credits');
+    await expect(probe.check(BINARY)).resolves.toEqual({ commands: ['credits', 'usage'], fit: true });
+
+    probe.dropCommand(BINARY, 'credits');
+    probe.dropCommand(BINARY, 'credits');
+    await expect(probe.check(BINARY)).resolves.toEqual({ commands: ['usage'], fit: true });
+
+    probe.markUnfit(BINARY, 'agy did not run /credits as a command.');
+    probe.dropCommand(BINARY, 'usage');
+    await expect(probe.check(BINARY)).resolves.toEqual({ error: 'agy did not run /credits as a command.', fit: false });
+
+    await expect(probe.check(other)).resolves.toEqual({ commands: [], fit: true });
+  });
+
+  it('shares its decision with a usage reader, which stops asking a build another caller marked unfit', async () => {
+    const asked: string[] = [];
+    const answers: Record<string, AgyRun[]> = { '/help': [HELP], '/usage': [USAGE] };
+    const clock = { now: 0 };
+
+    function run(_binary: AgyBinary, slash: string): Promise<AgyRun> {
+      asked.push(slash);
+
+      const next = answers[slash]?.shift();
+
+      return next ? Promise.resolve(next) : Promise.reject(new Error(`unexpected ${slash}`));
+    }
+
+    const probe = createHelpProbe(run);
+    const read = createUsageReader({ locate: () => Promise.resolve(BINARY), now: () => clock.now, probe, run });
+
+    await expect(read()).resolves.toMatchObject({ ok: true });
+
+    probe.markUnfit(BINARY, 'agy did not run /credits as a command.');
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toEqual({ error: 'agy did not run /credits as a command.', installed: true, ok: false });
+    expect(asked).toEqual(['/help', '/usage']);
   });
 });

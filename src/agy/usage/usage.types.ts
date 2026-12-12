@@ -92,29 +92,119 @@ export type UsageReaderOptions = {
   /**
    * The clock, in milliseconds since the epoch. `Date.now` when omitted.
    *
+   * @example
+   * ```ts
+   * const now = () => clock.now;
+   * ```
+   *
    * @returns The current time.
    */
   readonly now?: () => number;
   /**
-   * Runs one slash command on `agy` in print mode. It must not reject.
+   * The Probe that decides which slash commands this `agy` build may be asked, shared with whoever else runs a slash
+   * command (the `/credits` read). A reader makes its own over `run` when omitted.
+   */
+  readonly probe?: HelpProbe;
+  /**
+   * Runs one slash command on `agy` in print mode: `/help` and `/usage`. It must not reject.
+   */
+  readonly run: PrintRunner;
+  /**
+   * Runs a native subcommand: `--help` once per build and, when it lists `usage`, `usage --json`. Without it the reader
+   * uses the print path only. It must not reject.
+   */
+  readonly runArgs?: ArgsRunner;
+};
+
+/**
+ * Runs `agy` with native subcommand arguments. It must not reject.
+ *
+ * @param binary The executable `locate` found.
+ * @param args The arguments, such as `['usage', '--json']`.
+ * @param timeoutMs The run's time limit, in milliseconds.
+ *
+ * @example
+ * ```ts
+ * const runArgs: ArgsRunner = (binary, args, timeoutMs) => runAgyArgs(binary, args, timeoutMs, process.env);
+ * ```
+ *
+ * @returns How the run ended.
+ */
+export type ArgsRunner = (binary: AgyBinary, args: readonly string[], timeoutMs: number) => Promise<AgyRun>;
+
+/**
+ * Runs one slash command on `agy` in print mode. It must not reject.
+ *
+ * @param binary The executable `locate` found.
+ * @param slash The slash command, such as `/help` or `/usage`.
+ * @param timeoutMs The run's time limit, in milliseconds.
+ *
+ * @example
+ * ```ts
+ * const run: PrintRunner = (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, process.env);
+ * ```
+ *
+ * @returns How the run ended.
+ */
+export type PrintRunner = (binary: AgyBinary, slash: string, timeoutMs: number) => Promise<AgyRun>;
+
+/**
+ * The `/help` Probe: runs `/help` once per `agy` build (its identity) and remembers which slash commands the build may
+ * be asked. Every slash command the Service runs goes through it, so `/help` runs once per build for all of them.
+ */
+export type HelpProbe = {
+  /**
+   * What the Probe decided about `binary`'s build. The first call per build runs `/help`; calls that arrive while it
+   * runs share it, and a decision is kept for as long as the Service runs, except after a failure that says nothing
+   * about the build (such as a process that could not start), which the next call tries again.
    *
-   * @param binary The executable `locate` found.
-   * @param slash The slash command: `/help` or `/usage`.
-   * @param timeoutMs The run's time limit, in milliseconds.
+   * @param binary The executable to probe.
    *
    * @example
    * ```ts
-   * const run = (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, process.env);
+   * const probed = await probe.check(binary);
+   * const mayAskCredits = probed.fit && probed.commands.includes('credits');
    * ```
    *
-   * @returns How the run ended.
+   * @returns The decision. It rejects only when the runner rejects.
    */
-  readonly run: (binary: AgyBinary, slash: string, timeoutMs: number) => Promise<AgyRun>;
+  readonly check: (binary: AgyBinary) => Promise<Probe>;
+  /**
+   * Stops asking `binary`'s build one command, as when it timed out: `/help` listed it, but it does not answer. Does
+   * nothing for a build the Probe has not decided fit; calling it twice is safe.
+   *
+   * @param binary The executable whose build drops the command.
+   * @param name The command's name without its slash, such as `credits`.
+   *
+   * @example
+   * ```ts
+   * probe.dropCommand(binary, 'credits');
+   * ```
+   */
+  readonly dropCommand: (binary: AgyBinary, name: string) => void;
+  /**
+   * Never asks `binary`'s build anything again while the Service runs, as when it answered a listed command as a model
+   * turn. Later `check` calls answer `{ fit: false, error }`.
+   *
+   * @param binary The executable whose build is unfit.
+   * @param error Why, written for the user.
+   *
+   * @example
+   * ```ts
+   * probe.markUnfit(binary, answer.error);
+   * ```
+   */
+  readonly markUnfit: (binary: AgyBinary, error: string) => void;
 };
 
 /**
  * Reads the quota. Reads that arrive while one runs share it, and a reading answers later reads for
  * `READING_TTL_MS`.
+ *
+ * @example
+ * ```ts
+ * const reading = await readUsage();
+ * ```
  *
  * @returns The reading. It never rejects.
  */
@@ -126,9 +216,14 @@ export type UsageReader = () => Promise<UsageReading>;
 export type Probe = ProbeFit | ProbeUnfit;
 
 /**
- * An `agy` build whose `/help` lists `/usage`.
+ * An `agy` build that answered `/help` as the `help` command.
  */
 export type ProbeFit = {
+  /**
+   * The names, without their slash, of the commands `/help` listed that the build may still be asked. Empty when the
+   * list was in a shape this extension does not know.
+   */
+  readonly commands: readonly string[];
   /**
    * The discriminant.
    */
@@ -136,8 +231,8 @@ export type ProbeFit = {
 };
 
 /**
- * An `agy` build not asked for usage: never again when the Probe keeps it, or until the next read after a failure that
- * says nothing about the build.
+ * An `agy` build not asked any slash command: never again when the Probe keeps it, or until the next check after a
+ * failure that says nothing about the build.
  */
 export type ProbeUnfit = {
   /**
@@ -174,6 +269,10 @@ export type CommandAnswered = {
  */
 export type CommandFailed = {
   /**
+   * What went wrong. Each caller decides what it says about the build.
+   */
+  readonly cause: CommandFailureCause;
+  /**
    * Why, written for the user.
    */
   readonly error: string;
@@ -181,11 +280,14 @@ export type CommandFailed = {
    * The discriminant.
    */
   readonly ok: false;
-  /**
-   * Whether the failure shows `agy` may have run the command as a model turn, so the build is never asked again.
-   */
-  readonly unfit: boolean;
 };
+
+/**
+ * Why a slash command gave no result: `start`, the process could not start; `timeout`, it did not answer in time;
+ * `output`, it printed something that is not the JSON this extension knows; `status`, it answered with a status other
+ * than `SUCCESS`; `turn`, it answered as a model turn or as another command, not as the command asked.
+ */
+export type CommandFailureCause = 'output' | 'start' | 'status' | 'timeout' | 'turn';
 
 /**
  * The last reading and when it was taken.
@@ -199,4 +301,47 @@ export type CachedReading = {
    * What it found out.
    */
   readonly reading: UsageReading;
+};
+
+/**
+ * One entry of `/help`'s `commands` list.
+ */
+export type HelpCommand = {
+  /**
+   * The command's name, without its slash, such as `usage`.
+   */
+  readonly name: string;
+};
+
+/**
+ * What the native `agy --help` check found for one build.
+ */
+export type NativeUsageCheck = NativeUsageAnswered | NativeUsageUnanswered;
+
+/**
+ * A `--help` that answered, now or on an earlier read of the same build.
+ */
+export type NativeUsageAnswered = {
+  /**
+   * The discriminant.
+   */
+  readonly answered: true;
+  /**
+   * Whether the read takes `usage --json`: `--help` listed `usage` and `usage --json` has not answered as a model turn.
+   */
+  readonly isListed: boolean;
+};
+
+/**
+ * A `--help` that timed out or could not start: the read ends here.
+ */
+export type NativeUsageUnanswered = {
+  /**
+   * The discriminant.
+   */
+  readonly answered: false;
+  /**
+   * Why, written for the user.
+   */
+  readonly error: string;
 };
