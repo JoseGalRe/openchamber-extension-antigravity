@@ -19,5 +19,17 @@
     "sql",
     "typescript"
   ],
-  "words": ["fflate", "Zippable", "gitea", "josegalre", "Galdamez", "openchamber", "opencode", "xhigh"]
+  "words": [
+    "fflate",
+    "Zippable",
+    "gitea",
+    "josegalre",
+    "Galdamez",
+    "journalctl",
+    "kiro",
+    "openchamber",
+    "opencode",
+    "solidjs",
+    "xhigh"
+  ]
 }

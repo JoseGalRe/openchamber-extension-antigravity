@@ -102,6 +102,10 @@ describe('usageCard', () => {
     expect(card.usage?.windows['Others (weekly)']).toEqual({ resetAt: null, usedPercent: 0, windowSeconds: 604_800 });
   });
 
+  it('finds the Gemini group wherever /usage lists it', () => {
+    expect(usageCard({ groups: GROUPS.toReversed(), ok: true })).toEqual(usageCard({ groups: GROUPS, ok: true }));
+  });
+
   it('keeps the other groups’ windows within OpenChamber’s limit', () => {
     const others: UsageGroup[] = Array.from({ length: 40 }, (_, index) => ({
       buckets: [

@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+
 /**
  * An `agy` executable found on disk.
  */
@@ -61,4 +63,126 @@ export type AgyRunFailed = {
    * Node's error message.
    */
   readonly message: string;
+};
+
+/**
+ * Current state of an interactive `agy login --no-browser` session.
+ */
+export type AgyLoginState =
+  | {
+    /**
+     * Error detail explaining why sign-in did not complete.
+     */
+    readonly message: string;
+    /**
+     * The discriminant.
+     */
+    readonly state: 'failed';
+  }
+  | {
+    /**
+     * The discriminant.
+     */
+    readonly state: 'awaiting-code';
+    /**
+     * The OAuth authorization URL printed by `agy login --no-browser`.
+     */
+    readonly url: string;
+  }
+  | {
+    /**
+     * The discriminant.
+     */
+    readonly state: 'completing';
+    /**
+     * The OAuth authorization URL printed by `agy login --no-browser`.
+     */
+    readonly url: string;
+  }
+  | {
+    /**
+     * The discriminant.
+     */
+    readonly state: 'starting';
+  }
+  | {
+    /**
+     * The discriminant.
+     */
+    readonly state: 'succeeded';
+  };
+
+/**
+ * Controller for an active `agy login --no-browser` child process.
+ */
+export type AgyLoginHandle = {
+  /**
+   * Terminates the login process and releases its timer. Before the code is sent the process is killed at once and
+   * the login fails as cancelled; while `agy` completes a submitted code it gets `SIGTERM` (`SIGKILL` after a short
+   * grace) and the login fails as cancelled once it has exited. Calling it after the login finished does nothing.
+   *
+   * @example
+   * ```ts
+   * handle.cancel();
+   * ```
+   */
+  readonly cancel: () => void;
+  /**
+   * Settles with the final state (`succeeded` or `failed`) once the login process has finished, timed out or been
+   * cancelled. It never rejects.
+   */
+  readonly done: Promise<AgyLoginState>;
+  /**
+   * Reads the current login session state.
+   *
+   * @example
+   * ```ts
+   * const current = handle.status();
+   * ```
+   *
+   * @returns The current state snapshot.
+   */
+  readonly status: () => AgyLoginState;
+  /**
+   * Sends the authorization code to `agy`'s stdin without logging or storing it, and waits for completion. The code
+   * is held only until the process ends, to scrub it from a failure message (`[code]`). Called in any state but
+   * `awaiting-code`, it sends nothing and resolves to the current state.
+   *
+   * @param code The authorization code pasted by the user.
+   *
+   * @example
+   * ```ts
+   * const result = await handle.submitCode('4/0AQ...');
+   * ```
+   *
+   * @returns The final login state.
+   */
+  readonly submitCode: (code: string) => Promise<AgyLoginState>;
+  /**
+   * Resolves once `agy` prints the sign-in URL or terminates early.
+   *
+   * @example
+   * ```ts
+   * const initial = await handle.waitForUrl();
+   * ```
+   *
+   * @returns The state once ready for code entry or failed.
+   */
+  readonly waitForUrl: () => Promise<AgyLoginState>;
+};
+
+/**
+ * A child's stdout or stderr. Node creates them as `net.Socket`s, whose `unref` lets the Service's event loop end while a
+ * daemon the child started still holds the pipe; a plain `Readable` has none.
+ */
+export type ChildPipe = Readable & {
+  /**
+   * Stops the pipe from keeping the event loop alive.
+   *
+   * @example
+   * ```ts
+   * child.stdout.unref?.();
+   * ```
+   */
+  readonly unref?: () => void;
 };

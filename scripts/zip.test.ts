@@ -105,11 +105,18 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
       throw new Error(parsed.message);
     }
 
-    const { opencodePlugin, panel, providerLogos, quota, service } = parsed.manifest.contributes;
+    const { opencodePlugin, page, panel, providerLogos, quota, service, statusSection } = parsed.manifest.contributes;
 
     expect(parsed.version).toBe(version);
     expect(`ext-${panel.id}`.length).toBeLessThanOrEqual(28);
     expect(text(panel.icon)).toContain('<svg');
+    expect(panel.entry).toBe('dist/panel/index.html');
+    expect(page).toBe(true);
+    expect(typeof statusSection === 'object' ? statusSection.entry : null).toBe('dist/status/index.html');
+    expect(text('dist/panel/index.html')).toContain('main.js');
+    expect(text('dist/panel/main.js').length).toBeGreaterThan(0);
+    expect(text('dist/status/index.html')).toContain('main.js');
+    expect(text('dist/status/main.js').length).toBeGreaterThan(0);
     expect(service).toMatchObject({ entry: 'dist/service/index.js', provides: ['quota'] });
     expect(text('dist/service/index.js')).toContain('createServer');
     expect(quota?.providers).toEqual([]);

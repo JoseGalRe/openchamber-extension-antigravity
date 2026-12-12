@@ -1,0 +1,228 @@
+import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
+
+import { createAntigravityApi, formatQuotaMeters } from '../service-client/service-client.ts';
+import { AntigravityMark, IconButton, Meter, OpenPanelIcon, Outcome, RefreshIcon, SkeletonLines } from '../ui/ui.tsx';
+
+import type { AccountSnapshot } from '../../agy/commands/commands.types.ts';
+import type { QuotaMeterItem } from '../service-client/service-client.types.ts';
+import type { ActionFeedback } from '../ui/ui.types.ts';
+import type { StatusSectionProps, StatusTone } from './status.types.ts';
+import type { JSX } from '@solidjs/web';
+
+/**
+ * The account changes slowly: read it every minute while the section is visible.
+ */
+const ACCOUNT_POLL_MS = 60_000;
+
+/**
+ * Rail surfaces of extension panels are addressed as `plugin:<panel id>`.
+ */
+const PANEL_SURFACE = 'plugin:antigravity';
+
+const OPEN_PANEL_FAILED = 'OpenChamber could not open the Antigravity panel.';
+
+/**
+ * Compact Work Status section: a toolbar with the sign-in state and small actions, a low-quota line when a window is
+ * at 90% or more, and the first two quota meters. It reads the account every minute while visible.
+ *
+ * @param props Status host bridge.
+ *
+ * @returns Rendered Work Status summary.
+ */
+export function StatusSection(props: StatusSectionProps): JSX.Element {
+  // The host is connected once in `main.tsx` and never replaced: the client is built from it once.
+  const api = createAntigravityApi(untrack(() => props.host));
+
+  const [account, setAccount] = createSignal<AccountSnapshot | null>(null);
+  const [error, setError] = createSignal<null | string>(null);
+  const [inFlight, setInFlight] = createSignal(0);
+
+  let sequence = 0;
+  let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let isDisposed = false;
+
+  function readPrimaryMeters(): readonly QuotaMeterItem[] {
+    const current = account();
+
+    return current ? formatQuotaMeters(current.usage).slice(0, 2) : [];
+  }
+
+  const primaryMeters = createMemo(readPrimaryMeters);
+
+  // Text, not the meter's color alone: every primary window at 90% or more, with when it resets. It takes the account
+  // line's place, since the section's 144 px fit one line under the toolbar.
+  const lowQuota = createMemo(() =>
+    primaryMeters()
+      .filter((item) => item.tone === 'error')
+      .map((item) => `${item.label} ${item.usedPercent}% used · ${item.resetLabel}`)
+      .join('; '));
+
+  function readErrorFeedback(): ActionFeedback | null {
+    const message = error();
+
+    return message === null ? null : { ok: false, text: message };
+  }
+
+  const errorFeedback = createMemo(readErrorFeedback);
+
+  const statusTone = (): StatusTone =>
+    account()?.installed && account()?.auth.signedIn ? 'success' : 'warning';
+
+  const statusLabel = (): string => {
+    const current = account();
+
+    if (!current) {
+      return 'Antigravity';
+    }
+
+    if (!current.installed) {
+      return 'CLI missing';
+    }
+
+    return current.auth.signedIn ? 'Connected' : 'Signed out';
+  };
+
+  // Only the answer to the latest read is applied; the spinner stops when the last read in flight ends.
+  async function refresh(isFresh = false): Promise<void> {
+    sequence += 1;
+
+    const ticket = sequence;
+
+    setInFlight((count) => count + 1);
+
+    const result = await api.getAccount(isFresh);
+
+    if (isDisposed) {
+      return;
+    }
+
+    setInFlight((count) => count - 1);
+
+    if (ticket !== sequence) {
+      return;
+    }
+
+    if (result.ok) {
+      setError(null);
+      setAccount(result.value);
+    } else {
+      setError(result.message);
+    }
+  }
+
+  async function openPanel(): Promise<void> {
+    try {
+      await props.host.openSurface(PANEL_SURFACE);
+    } catch {
+      setError(OPEN_PANEL_FAILED);
+    }
+  }
+
+  function stopPolling(): void {
+    clearInterval(pollTimer);
+    pollTimer = undefined;
+  }
+
+  function startPolling(): void {
+    stopPolling();
+    pollTimer = setInterval(() => void refresh(), ACCOUNT_POLL_MS);
+  }
+
+  // A hidden frame (a background tab, a folded section) stops polling; showing it again reads at once.
+  function handleVisibilityChange(): void {
+    if (document.hidden) {
+      stopPolling();
+
+      return;
+    }
+
+    void refresh();
+    startPolling();
+  }
+
+  function handleMount(): void {
+    void refresh();
+
+    if (!document.hidden) {
+      startPolling();
+    }
+  }
+
+  function handleUnmount(): void {
+    isDisposed = true;
+    api.dispose();
+    stopPolling();
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  onCleanup(handleUnmount);
+  onSettled(handleMount);
+
+  return (
+    <div class="status-shell">
+      <div class="status-toolbar">
+        <div class="status-state">
+          <AntigravityMark />
+
+          <span class="dot" data-tone={statusTone()} />
+
+          <span class="truncate">{statusLabel()}</span>
+        </div>
+
+        <div class="status-actions">
+          <IconButton disabled={inFlight() > 0} label="Refresh" onClick={() => void refresh(true)} turning={inFlight() > 0}>
+            <RefreshIcon />
+          </IconButton>
+
+          <IconButton label="Open Antigravity panel" onClick={() => void openPanel()}>
+            <OpenPanelIcon />
+          </IconButton>
+        </div>
+      </div>
+
+      <Show when={lowQuota()}>
+        {(text) => (
+          <p class="status-warning truncate" role="status" title={`Low quota: ${text()}`}>
+            <strong>Low quota:</strong>
+
+            {` ${text()}`}
+          </p>
+        )}
+      </Show>
+
+      <Outcome feedback={errorFeedback()} />
+
+      <Show fallback={<Show when={!error()}><SkeletonLines count={2} /></Show>} when={account()}>
+        {(current) => (
+          <Show
+            fallback={(
+              <p class="outcome muted">
+                {current().auth.signedIn ? 'No quota windows reported.' : current().auth.summary}
+              </p>
+            )}
+            when={primaryMeters().length > 0}>
+            <div class="status-meters">
+              <For each={primaryMeters()} keyed={(item) => item.label}>
+                {(item) => (
+                  <div class="status-meter-item" title={item().resetTitle ?? item().resetLabel}>
+                    <div class="row">
+                      <span>{item().label}</span>
+
+                      <span class="num muted">
+                        {item().usedPercent}
+                        %
+                      </span>
+                    </div>
+
+                    <Meter label={item().label} tone={item().tone} value={item().usedPercent} />
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+        )}
+      </Show>
+    </div>
+  );
+}
