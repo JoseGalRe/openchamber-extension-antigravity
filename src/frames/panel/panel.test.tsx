@@ -177,6 +177,12 @@ describe('Panel', () => {
 
         return ok({ message: 'Signed out.', ok: true });
       },
+      '/remote-control': () => ok({
+        active: isSignedIn,
+        instanceName: isSignedIn ? 'signed-in-host' : '',
+        logHint: '',
+        rawStatus: isSignedIn ? 'active' : 'inactive',
+      }),
     });
 
     const host = makeHost(serviceRequest);
@@ -221,6 +227,7 @@ describe('Panel', () => {
     expect(serviceRequest).toHaveBeenCalledWith({ body: '{"code":"valid-code"}', method: 'POST', path: '/login/code' });
     expect(getByRole(root, 'status', 'Done: Signed in to Antigravity.')).toBeTruthy();
     expect(root.textContent).toContain('dev@example.com');
+    expect(root.textContent).toContain('signed-in-host');
     expect(queryAllByRole(root, 'textbox', 'Authorization code')).toHaveLength(0);
 
     getByRole(root, 'button', 'Manage G1 credits').click();
@@ -249,6 +256,7 @@ describe('Panel', () => {
     await flush();
 
     expect(getByRole(root, 'status', 'Done: Signed out.')).toBeTruthy();
+    expect(root.textContent).not.toContain('signed-in-host');
     expect(getByRole(root, 'button', 'Sign in with Google')).toBeTruthy();
 
     dispose();

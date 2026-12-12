@@ -73,7 +73,7 @@ function scripted(answers: Record<string, AgyRun[]>) {
     return next ? Promise.resolve(next) : Promise.reject(new Error(`unexpected ${slash}`));
   }
 
-  const read = createUsageReader({ locate: () => Promise.resolve(BINARY), now: () => clock.now, run });
+  const { get: read } = createUsageReader({ locate: () => Promise.resolve(BINARY), now: () => clock.now, run });
 
   return { asked, clock, read };
 }
@@ -194,7 +194,7 @@ describe('createUsageReader', () => {
       run: () => Promise.reject(new Error('not run')),
     });
 
-    await expect(missing()).resolves.toMatchObject({
+    await expect(missing.get()).resolves.toMatchObject({
       error: expect.stringMatching(/not installed/),
       installed: false,
       ok: false,
@@ -217,7 +217,7 @@ describe('createUsageReader', () => {
 
     const env = { PATH: bin };
 
-    const read = createUsageReader({
+    const { get: read } = createUsageReader({
       locate: () => findAgy(env),
       run: (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, env),
     });
@@ -269,7 +269,7 @@ function scriptedNative(answers: Record<string, AgyRun[]>) {
     return next(args.join(' '));
   }
 
-  const read = createUsageReader({
+  const { get: read } = createUsageReader({
     locate: () => Promise.resolve(BINARY),
     now: () => clock.now,
     run: (_binary, slash) => next(slash),
@@ -300,6 +300,43 @@ describe('parseSubcommands', () => {
 });
 
 describe('createUsageReader with native usage', () => {
+  it('shares the build check but never reuses a previous session’s quota or pending read', async () => {
+    const help = Promise.withResolvers<AgyRun>();
+    const first = Promise.withResolvers<AgyRun>();
+    const second = Promise.withResolvers<AgyRun>();
+    const asked: string[] = [];
+    const answers = [help.promise, first.promise, second.promise, Promise.resolve(USAGE)];
+
+    const usage = createUsageReader({
+      locate: () => Promise.resolve(BINARY),
+      run: () => Promise.reject(new Error('unexpected print command')),
+      runArgs: (_binary, args) => {
+        asked.push(args.join(' '));
+
+        return answers.shift() ?? Promise.reject(new Error('unexpected command'));
+      },
+    });
+
+    const previous = usage.get();
+
+    usage.invalidate();
+
+    const current = usage.get();
+
+    help.resolve(nativeHelp(['usage']));
+    first.resolve(USAGE);
+    await expect(previous).resolves.toMatchObject({ ok: true });
+    expect(usage.get()).toBe(current);
+
+    second.resolve({ code: 1, kind: 'exited', stderr: 'Signed out', stdout: '' });
+    await expect(current).resolves.toMatchObject({ ok: false });
+    await expect(usage.get()).resolves.toMatchObject({ ok: false });
+
+    usage.invalidate();
+    await expect(usage.get()).resolves.toMatchObject({ ok: true });
+    expect(asked).toEqual(['--help', 'usage --json', 'usage --json', 'usage --json']);
+  });
+
   it('reads agy usage --json when agy --help lists usage, asking --help once per build', async () => {
     const { asked, clock, read } = scriptedNative({
       '--help': [nativeHelp(['models', 'usage'])],
@@ -437,7 +474,7 @@ describe('createUsageReader with native usage', () => {
     for (const mode of ['ok', 'no-native-usage']) {
       const env = { FAKE_AGY: mode, FAKE_AGY_LOG: log, PATH: bin };
 
-      const read = createUsageReader({
+      const { get: read } = createUsageReader({
         locate: () => findAgy(env),
         run: (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, env),
         runArgs: (binary, args, timeoutMs) => runAgyArgs(binary, args, timeoutMs, env),
@@ -527,7 +564,7 @@ describe('createHelpProbe', () => {
     }
 
     const probe = createHelpProbe(run);
-    const read = createUsageReader({ locate: () => Promise.resolve(BINARY), now: () => clock.now, probe, run });
+    const { get: read } = createUsageReader({ locate: () => Promise.resolve(BINARY), now: () => clock.now, probe, run });
 
     await expect(read()).resolves.toMatchObject({ ok: true });
 

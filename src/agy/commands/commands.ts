@@ -7,12 +7,10 @@ import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun, AgyRunExited } f
 import type { UsageReading } from '../usage/usage.types.ts';
 import type {
   AccountSnapshot,
-  AddMcpServerInput,
   AgyClient,
   AgyClientOptions,
   AuthStatus,
   ChangelogInfo,
-  CleanConversationsOptions,
   CleanPreviewOptions,
   CommandActionResult,
   CompactConversationsOptions,
@@ -776,15 +774,28 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
   }
 
   async function runAction(
-    args: readonly string[],
-    action: string,
+    invalidate: () => void,
+    command: readonly string[],
+    args: readonly string[] = [],
     timeoutMs: number = COMMAND_TIMEOUT_MS,
   ): Promise<CommandActionResult> {
-    const binary = await options.locate();
+    invalidate();
 
-    return binary
-      ? summarizeRun(await options.runArgs(binary, args, timeoutMs), action)
-      : { message: MISSING_AGY_MESSAGE, ok: false };
+    try {
+      const binary = await options.locate();
+
+      if (!binary) {
+        return { message: MISSING_AGY_MESSAGE, ok: false };
+      }
+
+      const run = await options.runArgs(binary, [...command, ...args], timeoutMs);
+
+      // Only the command belongs in failure messages, never user-supplied arguments.
+      return summarizeRun(run, command.join(' '));
+    } finally {
+      // A read during the action may still have seen the old state, even if the action failed.
+      invalidate();
+    }
   }
 
   async function readPreview(args: readonly string[], action: string): Promise<SwrLoad<ConversationsPreviewResult>> {
@@ -820,14 +831,14 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
           credits: null,
           installed: false,
           login: currentLogin(),
-          usage: await options.readUsage(),
+          usage: await options.usage.get(),
         },
       };
     }
 
     // `/usage` and `login --status` run together; `/credits` only for a signed-in user.
     const [usageOrLate, statusRun] = await Promise.all([
-      Promise.race([options.readUsage(), late]),
+      Promise.race([options.usage.get(), late]),
       options.runArgs(binary, ['login', '--status'], COMMAND_TIMEOUT_MS),
     ]);
 
@@ -929,6 +940,18 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     return readPreview(BACKUPS_ARGS, 'conversations compact --delete-backups --dry-run');
   });
 
+  function invalidateSession(): void {
+    accountCache.invalidate();
+    modelsCache.invalidate();
+    remoteControlCache.invalidate();
+    options.usage.invalidate();
+  }
+
+  function invalidateBuild(): void {
+    diagnosticsCache.invalidate();
+    invalidateSession();
+  }
+
   function invalidateConversations(): void {
     conversationsCaches.clear();
     backupsCache.invalidate();
@@ -943,8 +966,7 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
   function watchLogin(handle: AgyLoginHandle): void {
     function onLoginDone(state: AgyLoginState): void {
       // However a login ends, even cancelled, `agy` may have signed in or out meanwhile.
-      accountCache.invalidate();
-      modelsCache.invalidate();
+      invalidateSession();
 
       // A login cancelled or replaced meanwhile is no longer this client's.
       if (activeLogin !== handle) {
@@ -995,20 +1017,6 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     return activeLogin ? waitOrStatus(activeLogin, activeLogin.submitCode(code)) : Promise.resolve(NO_LOGIN);
   }
 
-  async function logout(): Promise<CommandActionResult> {
-    cancelLogin();
-    accountCache.invalidate();
-    modelsCache.invalidate();
-
-    const result = await runAction(['logout'], 'logout');
-
-    // A read that ran meanwhile may have cached the account still signed in.
-    accountCache.invalidate();
-    modelsCache.invalidate();
-
-    return result;
-  }
-
   function listConversations(sort: 'age' | 'size', limit: number, isFresh = false): Promise<ConversationsSnapshot> {
     const key = `${sort}:${limit}`;
     const known = conversationsCaches.get(key);
@@ -1033,42 +1041,6 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     return entry.get(isFresh);
   }
 
-  async function runConversationsAction(
-    args: readonly string[],
-    action: string,
-  ): Promise<CommandActionResult> {
-    invalidateConversations();
-
-    const result = await runAction(args, action, LONG_COMMAND_TIMEOUT_MS);
-
-    invalidateConversations();
-
-    return result;
-  }
-
-  function compactConversations(compactOptions: CompactConversationsOptions): Promise<CommandActionResult> {
-    const args = ['conversations', 'compact', '--yes', ...(compactOptions.ids ?? [])];
-
-    return runConversationsAction(args, 'conversations compact');
-  }
-
-  function undoCompactConversations(ids: readonly string[]): Promise<CommandActionResult> {
-    return runConversationsAction(['conversations', 'compact', '--undo', '--yes', ...ids], 'conversations compact --undo');
-  }
-
-  function deleteCompactBackups(compactOptions: CompactConversationsOptions): Promise<CommandActionResult> {
-    const args = ['conversations', 'compact', '--delete-backups', '--yes', ...(compactOptions.ids ?? [])];
-
-    return runConversationsAction(args, 'conversations compact --delete-backups');
-  }
-
-  function cleanConversations(cleanOptions: CleanConversationsOptions): Promise<CommandActionResult> {
-    const dryRun = cleanOptions.dryRun ? ['--dry-run'] : [];
-    const args = ['conversations', 'clean', '--yes', ...dryRun, ...cleanFilterArgs(cleanOptions)];
-
-    return runConversationsAction(args, 'conversations clean');
-  }
-
   async function previewCleanConversations(cleanOptions: CleanPreviewOptions): Promise<ConversationsPreviewResult> {
     const args = ['conversations', 'clean', '--dry-run', '--yes', ...cleanFilterArgs(cleanOptions)];
 
@@ -1083,129 +1055,75 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     return loadedValue(await readPreview(args, 'conversations compact --dry-run'));
   }
 
-  async function setRemoteControl(action: 'start' | 'stop'): Promise<CommandActionResult> {
-    remoteControlCache.invalidate();
-
-    const result = await runAction(['remote-control', action], `remote-control ${action}`);
-
-    remoteControlCache.invalidate();
-
-    return result;
-  }
-
-  async function toggleMcpServer(name: string, enabled: boolean): Promise<CommandActionResult> {
-    mcpCache.invalidate();
-
-    const subcommand = enabled ? 'enable' : 'disable';
-    const result = await runAction(['mcp', subcommand, name], `mcp ${subcommand}`);
-
-    mcpCache.invalidate();
-
-    return result;
-  }
-
-  async function addMcpServer(input: AddMcpServerInput): Promise<CommandActionResult> {
-    mcpCache.invalidate();
-
-    // Flags go before the name, and `--` before the command, as `agy mcp add --help` asks.
-    const args = ['mcp', 'add', '--type', input.type, input.name, '--', input.target, ...(input.args ?? [])];
-    const result = await runAction(args, 'mcp add');
-
-    mcpCache.invalidate();
-
-    return result;
-  }
-
-  async function removeMcpServer(name: string): Promise<CommandActionResult> {
-    mcpCache.invalidate();
-
-    const result = await runAction(['mcp', 'remove', name], 'mcp remove');
-
-    mcpCache.invalidate();
-
-    return result;
-  }
-
-  async function togglePlugin(name: string, enabled: boolean): Promise<CommandActionResult> {
-    pluginsCache.invalidate();
-
-    const subcommand = enabled ? 'enable' : 'disable';
-    const result = await runAction(['plugin', subcommand, name], `plugin ${subcommand}`);
-
-    pluginsCache.invalidate();
-
-    return result;
-  }
-
-  async function installPlugin(target: string): Promise<CommandActionResult> {
-    pluginsCache.invalidate();
-
-    const result = await runAction(['plugin', 'install', target], 'plugin install', LONG_COMMAND_TIMEOUT_MS);
-
-    pluginsCache.invalidate();
-
-    return result;
-  }
-
-  async function uninstallPlugin(name: string): Promise<CommandActionResult> {
-    pluginsCache.invalidate();
-
-    const result = await runAction(['plugin', 'uninstall', name], 'plugin uninstall');
-
-    pluginsCache.invalidate();
-
-    return result;
-  }
-
-  async function importPlugins(source: 'claude' | 'gemini'): Promise<CommandActionResult> {
-    pluginsCache.invalidate();
-
-    const result = await runAction(['plugin', 'import', source], `plugin import ${source}`);
-
-    pluginsCache.invalidate();
-
-    return result;
-  }
-
-  async function runUpdate(): Promise<CommandActionResult> {
-    diagnosticsCache.invalidate();
-    modelsCache.invalidate();
-
-    const result = await runAction(['update'], 'update', UPDATE_TIMEOUT_MS);
-
-    diagnosticsCache.invalidate();
-    modelsCache.invalidate();
-
-    return result;
-  }
-
   return {
-    addMcpServer,
+    addMcpServer: ({ args = [], name, target, type }) => {
+      return runAction(mcpCache.invalidate, ['mcp', 'add'], ['--type', type, name, '--', target, ...args]);
+    },
     cancelLogin,
-    cleanConversations,
-    compactConversations,
-    deleteCompactBackups,
+    cleanConversations: (clean) => {
+      const dryRun = clean.dryRun ? ['--dry-run'] : [];
+      const args = ['--yes', ...dryRun, ...cleanFilterArgs(clean)];
+
+      return runAction(invalidateConversations, ['conversations', 'clean'], args, LONG_COMMAND_TIMEOUT_MS);
+    },
+    compactConversations: ({ ids = [] }) => {
+      return runAction(invalidateConversations, ['conversations', 'compact'], ['--yes', ...ids], LONG_COMMAND_TIMEOUT_MS);
+    },
+    deleteCompactBackups: ({ ids = [] }) =>
+      runAction(
+        invalidateConversations,
+        ['conversations', 'compact', '--delete-backups'],
+        ['--yes', ...ids],
+        LONG_COMMAND_TIMEOUT_MS,
+      ),
     getAccount,
     getDiagnostics: diagnosticsCache.get,
     getRemoteControl: remoteControlCache.get,
-    importPlugins,
-    installPlugin,
+    importPlugins: (source) => {
+      return runAction(pluginsCache.invalidate, ['plugin', 'import', source]);
+    },
+    installPlugin: (target) => {
+      return runAction(pluginsCache.invalidate, ['plugin', 'install'], [target], LONG_COMMAND_TIMEOUT_MS);
+    },
     listCompactBackups: backupsCache.get,
     listConversations,
     listMcpServers: mcpCache.get,
     listModels: modelsCache.get,
     listPlugins: pluginsCache.get,
-    logout,
+    logout: () => {
+      cancelLogin();
+
+      return runAction(invalidateSession, ['logout']);
+    },
     previewCleanConversations,
     previewCompactConversations,
-    removeMcpServer,
-    runUpdate,
-    setRemoteControl,
+    removeMcpServer: (name) => {
+      return runAction(mcpCache.invalidate, ['mcp', 'remove'], [name]);
+    },
+    runUpdate: () => {
+      return runAction(invalidateBuild, ['update'], [], UPDATE_TIMEOUT_MS);
+    },
+    setRemoteControl: (action) => {
+      return runAction(remoteControlCache.invalidate, ['remote-control', action]);
+    },
     startLogin,
     submitLoginCode,
-    toggleMcpServer,
-    togglePlugin,
-    undoCompactConversations,
-    uninstallPlugin,
+    toggleMcpServer: (name, enabled) => {
+      return runAction(mcpCache.invalidate, ['mcp', enabled ? 'enable' : 'disable'], [name]);
+    },
+    togglePlugin: (name, enabled) => {
+      return runAction(pluginsCache.invalidate, ['plugin', enabled ? 'enable' : 'disable'], [name]);
+    },
+    undoCompactConversations: (ids) => {
+      return runAction(
+        invalidateConversations,
+        ['conversations', 'compact', '--undo'],
+        ['--yes', ...ids],
+        LONG_COMMAND_TIMEOUT_MS,
+      );
+    },
+    uninstallPlugin: (name) => {
+      return runAction(pluginsCache.invalidate, ['plugin', 'uninstall'], [name]);
+    },
   };
 }

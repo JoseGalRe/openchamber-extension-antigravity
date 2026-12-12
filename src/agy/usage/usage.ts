@@ -295,13 +295,7 @@ export function createHelpProbe(run: PrintRunner): HelpProbe {
       return;
     }
 
-    const commands: string[] = [];
-
-    for (const command of known.commands) {
-      if (command !== name) {
-        commands.push(command);
-      }
-    }
+    const commands = known.commands.filter((command) => command !== name);
 
     probes.set(binary.identity, { commands, fit: true });
   }
@@ -348,36 +342,33 @@ function toReading(usage: CommandResult, label: string): UsageReading {
 export function createUsageReader(options: UsageReaderOptions): UsageReader {
   const now = options.now ?? Date.now;
   const probe = options.probe ?? createHelpProbe(options.run);
+
   // Per build identity: whether `agy --help` lists `usage` and `usage --json` has not answered as a model turn.
-  const nativeUsage = new Map<string, boolean>();
+  const nativeUsage = new Map<string, Promise<NativeUsageCheck>>();
+  const printOnly = Promise.resolve<NativeUsageCheck>({ answered: true, isListed: false });
 
   let cached: CachedReading | null = null;
+  let generation = 0;
   let inFlight: null | Promise<UsageReading> = null;
 
   async function checkNativeUsage(runArgs: ArgsRunner, binary: AgyBinary): Promise<NativeUsageCheck> {
-    const known = nativeUsage.get(binary.identity);
-
-    if (known !== undefined) {
-      return { answered: true, isListed: known };
-    }
-
     const help = await runArgs(binary, ['--help'], NATIVE_HELP_TIMEOUT_MS);
 
     // A process that could not start says nothing about the build: the next read asks again.
     if (help.kind === 'failed') {
+      nativeUsage.delete(binary.identity);
+
       return { answered: false, error: `agy could not start: ${help.message}` };
     }
 
     // A timed-out `--help` counts as not listing `usage`: the next read takes the print path.
     if (help.kind === 'timeout') {
-      nativeUsage.set(binary.identity, false);
+      nativeUsage.set(binary.identity, printOnly);
 
       return { answered: false, error: 'agy did not answer --help in time.' };
     }
 
     const isListed = help.code === 0 && parseSubcommands(`${help.stdout}\n${help.stderr}`).includes('usage');
-
-    nativeUsage.set(binary.identity, isListed);
 
     return { answered: true, isListed };
   }
@@ -390,7 +381,7 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
     }
 
     // Never again for this build; the print path waits for the next read, so the request stays short.
-    nativeUsage.set(binary.identity, false);
+    nativeUsage.set(binary.identity, printOnly);
 
     return { error: NATIVE_TURN, installed: true, ok: false };
   }
@@ -430,7 +421,12 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
       return readPrinted(binary);
     }
 
-    const native = await checkNativeUsage(options.runArgs, binary);
+    // A sign-in can invalidate the reading while --help is still running. It is the same build.
+    const check = nativeUsage.get(binary.identity) ?? checkNativeUsage(options.runArgs, binary);
+
+    nativeUsage.set(binary.identity, check);
+
+    const native = await check;
 
     if (!native.answered) {
       return { error: native.error, installed: true, ok: false };
@@ -439,25 +435,37 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
     return native.isListed ? readNative(options.runArgs, binary) : readPrinted(binary);
   }
 
-  async function readOnce(): Promise<UsageReading> {
+  async function readOnce(started: number): Promise<UsageReading> {
     try {
       const reading = await read();
 
-      cached = { at: now(), reading };
+      if (started === generation) {
+        cached = { at: now(), reading };
+      }
 
       return reading;
     } finally {
-      inFlight = null;
+      if (started === generation) {
+        inFlight = null;
+      }
     }
   }
 
-  return function readUsage(): Promise<UsageReading> {
+  function get(): Promise<UsageReading> {
     if (cached && now() - cached.at < READING_TTL_MS) {
       return Promise.resolve(cached.reading);
     }
 
-    inFlight ??= readOnce();
+    inFlight ??= readOnce(generation);
 
     return inFlight;
-  };
+  }
+
+  function invalidate(): void {
+    generation += 1;
+    cached = null;
+    inFlight = null;
+  }
+
+  return { get, invalidate };
 }

@@ -136,12 +136,6 @@ export function Panel(props: PanelProps): JSX.Element {
     return load('remoteControl', [remoteControl, setRemoteControl], () => api.getRemoteControl(isFresh));
   }
 
-  // The tab refresh reads both; the tab's own refreshes (sign-in polling every 2 seconds, after a sign-out, after a
-  // daemon action) read only what they changed, so polling never runs `agy remote-control status`.
-  async function loadAccountTab(isFresh: boolean): Promise<void> {
-    await Promise.all([loadAccount(isFresh), loadRemoteControl(isFresh)]);
-  }
-
   async function loadMaintenance(isFresh: boolean): Promise<void> {
     await Promise.all([
       loadConversations(untrack(conversationSort), isFresh),
@@ -158,7 +152,9 @@ export function Panel(props: PanelProps): JSX.Element {
   }
 
   const tabLoaders: Readonly<Record<PanelTabId, (isFresh: boolean) => Promise<void>>> = {
-    account: loadAccountTab,
+    account: async (isFresh) => {
+      await Promise.all([loadAccount(isFresh), loadRemoteControl(isFresh)]);
+    },
     diagnostics: (isFresh) => load('diagnostics', [diagnostics, setDiagnostics], () => api.getDiagnostics(isFresh)),
     maintenance: loadMaintenance,
     tools: loadTools,

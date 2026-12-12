@@ -1,5 +1,5 @@
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun } from '../cli/cli.types.ts';
-import type { HelpProbe, PrintRunner, UsageReading } from '../usage/usage.types.ts';
+import type { HelpProbe, PrintRunner, UsageReader, UsageReading } from '../usage/usage.types.ts';
 
 /**
  * Authentication status reported by `agy login --status`.
@@ -477,17 +477,6 @@ export type AgyClientOptions = {
    */
   readonly probe: HelpProbe;
   /**
-   * Reads the latest usage snapshot.
-   *
-   * @example
-   * ```ts
-   * const usage = await readUsage();
-   * ```
-   *
-   * @returns The usage reading.
-   */
-  readonly readUsage: () => Promise<UsageReading>;
-  /**
    * Runs `agy` with arbitrary native subcommand arguments.
    *
    * @param binary The executable to run.
@@ -519,6 +508,10 @@ export type AgyClientOptions = {
    * @returns The login handle.
    */
   readonly startLogin: (binary: AgyBinary) => AgyLoginHandle;
+  /**
+   * Quota reader shared with the Usage card, invalidated when the active account may have changed.
+   */
+  readonly usage: UsageReader;
 };
 
 /**

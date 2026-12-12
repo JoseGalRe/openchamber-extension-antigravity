@@ -198,17 +198,32 @@ export type HelpProbe = {
 };
 
 /**
- * Reads the quota. Reads that arrive while one runs share it, and a reading answers later reads for
- * `READING_TTL_MS`.
- *
- * @example
- * ```ts
- * const reading = await readUsage();
- * ```
- *
- * @returns The reading. It never rejects.
+ * The account and the Usage card share one reading, but only within a sign-in session.
  */
-export type UsageReader = () => Promise<UsageReading>;
+export type UsageReader = {
+  /**
+   * Shares an in-flight read and keeps its result for `READING_TTL_MS`.
+   *
+   * @example
+   * ```ts
+   * const reading = await usage.get();
+   * ```
+   *
+   * @returns The reading, including failures.
+   */
+  readonly get: () => Promise<UsageReading>;
+  /**
+   * Forgets the last reading and detaches any pending read, keeping the CLI build checks.
+   *
+   * @example
+   * ```ts
+   * usage.invalidate();
+   * ```
+   *
+   * @returns Nothing.
+   */
+  readonly invalidate: () => void;
+};
 
 /**
  * What the Probe decided about one `agy` build.

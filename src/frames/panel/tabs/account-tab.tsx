@@ -157,7 +157,11 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
 
     const before = untrack(readSnapshot);
 
-    await props.onRefresh();
+    await Promise.all([props.onRefresh(), props.onRefreshRemoteControl()]);
+
+    if (isDisposed) {
+      return;
+    }
 
     const after = untrack(readSnapshot);
 
@@ -248,6 +252,11 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
       }
 
       endLogin(after, login);
+
+      // The daemon can change with the account. Do not run its status command on every poll.
+      if (after?.auth.signedIn) {
+        await props.onRefreshRemoteControl();
+      }
     }
 
     keepFollowing();
@@ -372,7 +381,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
     }
 
     setFeedback({ ok: result.value.ok, text: result.value.message });
-    await props.onRefresh();
+    await Promise.all([props.onRefresh(), props.onRefreshRemoteControl()]);
   }
 
   async function handleOpenUrl(url: string): Promise<void> {

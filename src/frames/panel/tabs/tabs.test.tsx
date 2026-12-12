@@ -145,6 +145,7 @@ function copied(): Promise<ActionFeedback> {
  */
 function mountAccount(api: AntigravityApi, initial: AccountSnapshot, next: () => AccountSnapshot | undefined) {
   const [account, setAccount] = createSignal<ResourceState<AccountSnapshot>>(ready(initial));
+  const onRefreshRemoteControl = vi.fn<() => Promise<void>>(refreshNothing);
 
   const onRefresh = vi.fn<() => Promise<void>>(() => {
     const value = next();
@@ -163,12 +164,12 @@ function mountAccount(api: AntigravityApi, initial: AccountSnapshot, next: () =>
       onCopy={copied}
       onOpenUrl={noFeedback}
       onRefresh={onRefresh}
-      onRefreshRemoteControl={refreshNothing}
+      onRefreshRemoteControl={onRefreshRemoteControl}
       remoteControl={INACTIVE_DAEMON}
     />
   ));
 
-  return { ...view, onRefresh, setAccount };
+  return { ...view, onRefresh, onRefreshRemoteControl, setAccount };
 }
 
 afterEach(() => {
@@ -504,9 +505,11 @@ describe('AccountTab', () => {
 
     await vi.advanceTimersByTimeAsync(2000);
     expect(getByRole(view.root, 'status', 'Completing sign-in in agy…')).toBeTruthy();
+    expect(view.onRefreshRemoteControl).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(2000);
     expect(view.onRefresh).toHaveBeenCalledTimes(2);
+    expect(view.onRefreshRemoteControl).toHaveBeenCalledTimes(1);
     expect(getByRole(view.root, 'status', 'Done: Signed in to Antigravity.')).toBeTruthy();
     expect(view.root.textContent).toContain('dev@example.com');
 
@@ -514,6 +517,23 @@ describe('AccountTab', () => {
     expect(view.onRefresh).toHaveBeenCalledTimes(2);
 
     view.dispose();
+  });
+
+  it('leaves a cancelled sign-in closed when its daemon refresh finishes after unmount', async () => {
+    const pending = deferred<undefined>();
+    const login: AgyLoginState = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };
+    const view = mountAccount(makeFailingApi(), snapshot(login), () => snapshot(null));
+
+    view.onRefreshRemoteControl.mockReturnValueOnce(pending.promise);
+    getByRole(view.root, 'button', 'Cancel sign-in').click();
+    await flush();
+
+    expect(view.onRefreshRemoteControl).toHaveBeenCalledTimes(1);
+    view.dispose();
+    pending.resolve(undefined);
+    await flush();
+
+    expect(view.onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('resumes polling for a sign-in already starting and stops when unmounted mid-read', async () => {

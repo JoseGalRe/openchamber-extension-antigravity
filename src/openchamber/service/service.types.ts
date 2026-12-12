@@ -20,7 +20,7 @@ export type ServiceOptions = {
    *
    * @example
    * ```ts
-   * const readCard = async () => usageCard(await readUsage());
+   * const readCard = async () => usageCard(await usage.get());
    * ```
    *
    * @returns The card.

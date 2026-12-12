@@ -7,7 +7,7 @@ import { checkGlobalOpenCodePlugin } from './openchamber/global-plugin/global-pl
 import { createService } from './openchamber/service/service.ts';
 import { usageCard } from './openchamber/usage-card/usage-card.ts';
 
-import type { AgyBinary, AgyRun } from './agy/cli/cli.types.ts';
+import type { ArgsRunner, PrintRunner } from './agy/usage/usage.types.ts';
 
 /**
  * `OPENCHAMBER_SERVICE_PORT`: the loopback port OpenChamber gave the Service.
@@ -20,40 +20,9 @@ const port = Number(process.env.OPENCHAMBER_SERVICE_PORT || 0);
  */
 const agyEnv = agyEnvironment(process.env, await findUserRuntimeDir(process.platform, process.getuid?.()));
 
-/**
- * Finds `agy` on the Service's `PATH` or in `~/.local/bin`.
- *
- * @returns The executable, or `null`.
- */
-function locate(): Promise<AgyBinary | null> {
-  return findAgy(process.env);
-}
-
-/**
- * Runs one slash command in print mode with `agyEnv`.
- *
- * @param binary The executable.
- * @param slash The slash command.
- * @param timeoutMs The time limit, in milliseconds.
- *
- * @returns How the run ended.
- */
-function runPrint(binary: AgyBinary, slash: string, timeoutMs: number): Promise<AgyRun> {
-  return runAgy(binary, slash, timeoutMs, agyEnv);
-}
-
-/**
- * Runs a native subcommand with `agyEnv`, for the usage reader (`--help`, `usage --json`) and the client.
- *
- * @param binary The executable.
- * @param args The subcommand arguments.
- * @param timeoutMs The time limit, in milliseconds.
- *
- * @returns How the run ended.
- */
-function runArgs(binary: AgyBinary, args: readonly string[], timeoutMs: number): Promise<AgyRun> {
-  return runAgyArgs(binary, args, timeoutMs, agyEnv);
-}
+const locate = () => findAgy(process.env);
+const runPrint: PrintRunner = (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, agyEnv);
+const runArgs: ArgsRunner = (binary, args, timeoutMs) => runAgyArgs(binary, args, timeoutMs, agyEnv);
 
 /**
  * The `/help` Probe the usage reader and the `/credits` read share: `/help` runs once per `agy` build.
@@ -64,7 +33,7 @@ const probe = createHelpProbe(runPrint);
  * The usage reader behind the Usage card and the account snapshot: `agy usage --json` when `agy --help` lists it, else
  * `/usage` after `/help`.
  */
-const readUsage = createUsageReader({ locate, probe, run: runPrint, runArgs });
+const usage = createUsageReader({ locate, probe, run: runPrint, runArgs });
 
 /**
  * The `agy` CLI client behind the Panel and Work Status routes.
@@ -75,10 +44,10 @@ const client = createAgyClient({
   extensionVersion: packageJson.version,
   locate,
   probe,
-  readUsage,
   runArgs,
   runPrint,
   startLogin: (binary) => startAgyLogin(binary, agyEnv),
+  usage,
 });
 
 /**
@@ -86,7 +55,7 @@ const client = createAgyClient({
  */
 const server = createService({
   client,
-  readCard: async () => usageCard(await readUsage()),
+  readCard: async () => usageCard(await usage.get()),
   token: process.env.OPENCHAMBER_SERVICE_TOKEN ?? '',
 });
 

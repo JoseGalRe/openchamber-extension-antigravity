@@ -22,7 +22,7 @@ import {
 } from './commands.ts';
 
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun } from '../cli/cli.types.ts';
-import type { UsageReading } from '../usage/usage.types.ts';
+import type { UsageReading, UsageReadingOk } from '../usage/usage.types.ts';
 import type { AgyClientOptions, GlobalPluginCheck } from './commands.types.ts';
 
 const FAKE_AGY = fileURLToPath(new URL('../../../tests/fixtures/fake-agy.ts', import.meta.url));
@@ -31,7 +31,7 @@ const BINARY: AgyBinary = { identity: '/usr/local/bin/agy:100:1', path: '/usr/lo
 
 const SIGN_IN_URL = 'https://accounts.google.com/auth';
 
-const OK_USAGE: UsageReading = {
+const OK_USAGE: UsageReadingOk = {
   groups: [
     {
       buckets: [{ id: 'gemini-5h', remaining_fraction: 0.9, reset_time: '2026-12-11T20:00:00Z', window: '5h' }],
@@ -73,10 +73,10 @@ function makeClient(overrides: Partial<AgyClientOptions> = {}) {
     extensionVersion: '0.9.0',
     locate: () => Promise.resolve(BINARY),
     probe: createHelpProbe(runPrint),
-    readUsage: () => Promise.resolve(OK_USAGE),
     runArgs,
     runPrint,
     startLogin,
+    usage: { get: () => Promise.resolve(OK_USAGE), invalidate: vi.fn<() => void>() },
     ...overrides,
   });
 
@@ -530,10 +530,10 @@ describe('createAgyClient', () => {
       extensionVersion: '0.9.0',
       locate: () => Promise.resolve(BINARY),
       probe,
-      readUsage: () => Promise.resolve(OK_USAGE),
       runArgs: turned.runArgs,
       runPrint: turned.runPrint,
       startLogin: turned.startLogin,
+      usage: { get: () => Promise.resolve(OK_USAGE), invalidate: vi.fn<() => void>() },
     });
 
     turned.runArgs.mockResolvedValue(exited('Signed in as dev@example.com\n'));
@@ -1120,6 +1120,53 @@ describe('createAgyClient', () => {
     await expect(submitted).resolves.toEqual({ state: 'completing', url: SIGN_IN_URL });
   });
 
+  it('refreshes the shared quota and daemon on sign-in and sign-out within their cache lifetimes', async () => {
+    let isSignedIn = false;
+
+    const usage = createUsageReader({
+      locate: () => Promise.resolve(BINARY),
+      run: () => Promise.reject(new Error('unexpected print command')),
+      runArgs: (_binary, args) => {
+        if (args[0] === '--help') {
+          return Promise.resolve(exited('Available subcommands:\n  usage  Show quota\n'));
+        }
+
+        return Promise.resolve(isSignedIn ? creditsAnswer({ groups: OK_USAGE.groups }, 'usage') : exited('Signed out', 1));
+      },
+    });
+
+    const { client, runArgs, startLogin } = makeClient({ usage });
+    const login = fakeLogin({ state: 'awaiting-code', url: SIGN_IN_URL });
+
+    startLogin.mockReturnValueOnce(login.handle);
+
+    runArgs.mockImplementation((_binary, args) => {
+      if (args[0] === 'remote-control') {
+        return Promise.resolve(exited(`Daemon status: ${isSignedIn ? 'active' : 'inactive'}`));
+      }
+
+      return Promise.resolve(exited(isSignedIn ? 'Signed in as dev@example.com' : 'Signed out.'));
+    });
+
+    await expect(usage.get()).resolves.toMatchObject({ ok: false });
+    await expect(client.getRemoteControl()).resolves.toMatchObject({ active: false });
+
+    await client.startLogin();
+
+    isSignedIn = true;
+
+    login.finish({ state: 'succeeded' });
+    await flush();
+    await expect(client.getAccount()).resolves.toMatchObject({ usage: OK_USAGE });
+    await expect(client.getRemoteControl()).resolves.toMatchObject({ active: true });
+
+    isSignedIn = false;
+
+    await client.logout();
+    await expect(usage.get()).resolves.toMatchObject({ ok: false });
+    await expect(client.getRemoteControl()).resolves.toMatchObject({ active: false });
+  });
+
   it('forgets the account and models when a login ends, even a cancelled one', async () => {
     const { client, runArgs, startLogin } = makeClient();
     const login = fakeLogin({ state: 'awaiting-code', url: SIGN_IN_URL });
@@ -1177,7 +1224,7 @@ describe('createAgyClient', () => {
       return isUsageSlow ? new Promise<UsageReading>(() => {}) : Promise.resolve(OK_USAGE);
     }
 
-    const { client, runArgs } = makeClient({ readUsage });
+    const { client, runArgs } = makeClient({ usage: { get: readUsage, invalidate: vi.fn<() => void>() } });
 
     runArgs.mockResolvedValueOnce(exited('Signed in as old@example.com\n'));
     await expect(client.getAccount()).resolves.toMatchObject({ auth: { account: 'old@example.com' }, usage: { ok: true } });
@@ -1208,7 +1255,7 @@ describe('createAgyClient', () => {
       return isUsageSlow ? new Promise<UsageReading>(() => {}) : Promise.resolve(OK_USAGE);
     }
 
-    const { client, runArgs, runPrint } = makeClient({ readUsage });
+    const { client, runArgs, runPrint } = makeClient({ usage: { get: readUsage, invalidate: vi.fn<() => void>() } });
 
     runArgs.mockResolvedValue(exited('Signed in as dev@example.com\n'));
 
@@ -1306,10 +1353,10 @@ describe.skipIf(process.platform === 'win32')('createAgyClient through an agy pr
       extensionVersion: '0.9.0',
       locate,
       probe,
-      readUsage: createUsageReader({ locate, probe, run: runPrint, runArgs }),
       runArgs,
       runPrint,
       startLogin,
+      usage: createUsageReader({ locate, probe, run: runPrint, runArgs }),
     });
 
     await expect(client.getAccount()).resolves.toMatchObject({
