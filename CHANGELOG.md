@@ -1,5 +1,29 @@
 # openchamber-antigravity
 
+## 0.10.0
+
+### Minor Changes
+
+- New **Antigravity panel** (rail icon, full page and mobile), driven only by the official `agy` CLI:
+  - **Account:** sign-in state, signing in with Google without leaving OpenChamber (`agy login --no-browser`: open or
+    copy the link, paste the code; the code is never logged or stored), sign-out, every quota window with its reset
+    time, G1 credits, and the Remote Control daemon (start, stop, open the instance in Antigravity).
+  - **Maintenance:** saved conversations; clean up by age, size or how many to keep, and compact idle conversations,
+    each with a preview first and acting only on what the preview showed; restore or delete pre-compact backups.
+  - **Tools:** `agy`'s MCP servers (add, enable, disable, remove), plugins (install, enable, disable, uninstall,
+    import from Claude or Gemini) and available models.
+  - **Diagnostics:** `agy` version and path, update `agy`, its release notes, and a warning when a copy of the plugin
+    installed in OpenCode's global config shadows the bundled one.
+  - Every action that deletes something or changes the session asks first, inline. On a wide panel the sections sit in
+    two columns.
+- New **Work Status** section: sign-in state, refresh, a shortcut to the panel, the Gemini 5-hour and weekly meters
+  with the exact reset date and time on hover, and a **Low quota** line once a window passes 90%. It refreshes every
+  minute while visible.
+- The quota is read with `agy usage --json` when `agy` offers it (1.5.29 does), without going through print mode;
+  older `agy` builds keep the previous `/help` + `/usage` read.
+- Remote Control works from OpenChamber: the service hands `agy` the systemd user runtime folder it needs to reach its
+  daemon.
+
 ## 0.9.0
 
 ### Minor Changes

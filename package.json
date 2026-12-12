@@ -1,7 +1,7 @@
 {
   "name": "@josegalre/openchamber-extension-antigravity",
   "type": "module",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Google Antigravity in OpenChamber: the opencode-plugin-antigravity-acp provider and a Usage card read from the agy CLI.",
   "author": "Jose Adolfo Galdamez <jose@galre.dev>",
   "license": "MIT",
