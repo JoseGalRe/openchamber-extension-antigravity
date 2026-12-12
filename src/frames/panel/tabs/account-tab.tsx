@@ -384,219 +384,226 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
   }
 
   return (
-    <div class="tab-grid">
-      <ResourceView errorTitle="Service unavailable" lines={4} resource={props.account}>
-        {(account) => (
-          <>
-            <Section title="Session">
-              <Show
-                fallback={(
-                  <Banner
-                    body="Install the official agy CLI (on PATH or ~/.local/bin) and refresh to manage your account."
-                    title="agy CLI not found"
-                    tone="warning"
-                  />
-                )}
-                when={account().installed}>
-                <Card>
-                  <div class="row">
-                    <div class="row-start truncate">
-                      <span class="dot" data-tone={account().auth.signedIn ? 'success' : 'warning'} />
+    <div class="tab-page">
+      <div class="tab-grid">
+        <ResourceView errorTitle="Service unavailable" lines={4} resource={props.account}>
+          {(account) => (
+            <>
+              <Section title="Session">
+                <Show
+                  fallback={(
+                    <Banner
+                      body="Install the official agy CLI (on PATH or ~/.local/bin) and refresh to manage your account."
+                      title="agy CLI not found"
+                      tone="warning"
+                    />
+                  )}
+                  when={account().installed}>
+                  <Card>
+                    <div class="row">
+                      <div class="row-start truncate">
+                        <span class="dot" data-tone={account().auth.signedIn ? 'success' : 'warning'} />
 
-                      <strong class="truncate">
-                        {account().auth.account ?? (account().auth.signedIn ? 'Signed in' : 'Signed out')}
-                      </strong>
+                        <strong class="truncate">
+                          {account().auth.account ?? (account().auth.signedIn ? 'Signed in' : 'Signed out')}
+                        </strong>
+                      </div>
+
+                      <Badge
+                        label={account().auth.signedIn ? (account().auth.method ?? 'Signed in') : 'Not signed in'}
+                        tone={account().auth.signedIn ? 'success' : 'warning'}
+                      />
                     </div>
 
-                    <Badge
-                      label={account().auth.signedIn ? (account().auth.method ?? 'Signed in') : 'Not signed in'}
-                      tone={account().auth.signedIn ? 'success' : 'warning'}
-                    />
-                  </div>
+                    <Show when={!account().auth.signedIn}>
+                      <p class="outcome muted">{account().auth.summary}</p>
+                    </Show>
 
-                  <Show when={!account().auth.signedIn}>
-                    <p class="outcome muted">{account().auth.summary}</p>
-                  </Show>
-
-                  <div class="row-start">
-                    <Show
-                      fallback={(
+                    <div class="row-start">
+                      <Show
+                        fallback={(
+                          <Button
+                            disabled={isBusy() || isWaiting()}
+                            label="Sign in with Google"
+                            onClick={() => void handleStartLogin()}
+                            size="sm"
+                            variant="default"
+                          />
+                        )}
+                        when={account().auth.signedIn}>
                         <Button
-                          disabled={isBusy() || isWaiting()}
-                          label="Sign in with Google"
-                          onClick={() => void handleStartLogin()}
+                          disabled={isBusy()}
+                          label="Sign out"
+                          onClick={() => setConfirmingLogout(true)}
                           size="sm"
-                          variant="default"
+                          variant="outline"
                         />
-                      )}
-                      when={account().auth.signedIn}>
-                      <Button
-                        disabled={isBusy()}
-                        label="Sign out"
-                        onClick={() => setConfirmingLogout(true)}
-                        size="sm"
-                        variant="outline"
+                      </Show>
+                    </div>
+
+                    <Show when={isConfirmingLogout()}>
+                      <ConfirmRow
+                        busy={isBusy()}
+                        confirmLabel="Sign out"
+                        message="Clear saved agy credentials on this machine?"
+                        onCancel={() => setConfirmingLogout(false)}
+                        onConfirm={() => void handleLogout()}
                       />
                     </Show>
-                  </div>
 
-                  <Show when={isConfirmingLogout()}>
-                    <ConfirmRow
-                      busy={isBusy()}
-                      confirmLabel="Sign out"
-                      message="Clear saved agy credentials on this machine?"
-                      onCancel={() => setConfirmingLogout(false)}
-                      onConfirm={() => void handleLogout()}
-                    />
-                  </Show>
+                    <Show when={waitingState()}>
+                      {(state) => (
+                        <div class="form-grid">
+                          <p class="outcome muted" role="status">
+                            {WAITING_TEXT[state()]}
+                          </p>
 
-                  <Show when={waitingState()}>
-                    {(state) => (
-                      <div class="form-grid">
-                        <p class="outcome muted" role="status">
-                          {WAITING_TEXT[state()]}
-                        </p>
-
-                        <div class="row-start">
-                          <Button
-                            ariaLabel="Cancel sign-in"
-                            disabled={isCancelling()}
-                            label="Cancel"
-                            onClick={() => void handleCancelLogin()}
-                            size="sm"
-                            variant="ghost"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </Show>
-
-                  <Show when={activeLoginUrl()}>
-                    {(url) => (
-                      <div class="form-grid">
-                        <p class="outcome muted">
-                          Open the Google authorization URL in your browser, then paste the returned code below.
-                        </p>
-
-                        <div class="login-url-box mono">{url()}</div>
-
-                        <div class="row-start">
-                          <Button
-                            disabled={isBusy()}
-                            label="Open sign-in URL"
-                            onClick={() => void handleOpenUrl(url())}
-                            size="sm"
-                            variant="default"
-                          />
-
-                          <Button
-                            disabled={isBusy()}
-                            label="Copy URL"
-                            onClick={() => void props.onCopy(url()).then((outcome) => setFeedback(outcome))}
-                            size="sm"
-                            variant="outline"
-                          />
-
-                          <Button
-                            ariaLabel="Cancel sign-in"
-                            disabled={isCancelling()}
-                            label="Cancel"
-                            onClick={() => void handleCancelLogin()}
-                            size="sm"
-                            variant="ghost"
-                          />
-                        </div>
-
-                        <TextField
-                          autocomplete="off"
-                          disabled={isBusy()}
-                          label="Authorization code"
-                          maxLength={CODE_MAX_LENGTH}
-                          onChange={setAuthCode}
-                          password={true}
-                          placeholder="Paste authorization code"
-                          spellcheck={false}
-                          value={authCode()}
-                        />
-
-                        <div class="row-start">
-                          <Button
-                            disabled={isBusy()}
-                            label={isBusy() ? 'Completing…' : 'Complete sign-in'}
-                            onClick={() => void handleSubmitCode()}
-                            size="sm"
-                            variant="default"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </Show>
-
-                  <Outcome feedback={feedback()} />
-                </Card>
-              </Show>
-            </Section>
-
-            <Section title="Quota & Credits">
-              <Card>
-                <Show fallback={<p class="outcome muted">{usageFallback()}</p>} when={meters().length > 0}>
-                  <div class="item-list">
-                    <For each={meters()} keyed={(item) => item.label}>
-                      {(item) => (
-                        <div class="quota-row">
-                          <div class="quota-meta">
-                            <span>{item().label}</span>
-
-                            <span class="num muted">
-                              <Show when={item().tone === 'error'}>
-                                <strong class="quota-low error-text">Low · </strong>
-                              </Show>
-
-                              {`${item().usedPercent}% used · ${item().resetLabel}`}
-                            </span>
-                          </div>
-
-                          <Meter label={item().label} tone={item().tone} value={item().usedPercent} />
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-
-                <Show when={account().credits}>
-                  {(credits) => (
-                    <div class="field-list">
-                      <FieldRow label="G1 Credits remaining" mono={true} value={String(credits().remainingCredits)} />
-
-                      <Show when={httpsUrlOf(credits().upgradeUri)}>
-                        {(uri) => (
                           <div class="row-start">
                             <Button
-                              label="Manage G1 credits"
-                              onClick={() => void props.onOpenUrl(uri()).then((outcome) => setCreditsFeedback(outcome))}
+                              ariaLabel="Cancel sign-in"
+                              disabled={isCancelling()}
+                              label="Cancel"
+                              onClick={() => void handleCancelLogin()}
+                              size="sm"
+                              variant="ghost"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </Show>
+
+                    <Show when={activeLoginUrl()}>
+                      {(url) => (
+                        <div class="form-grid">
+                          <p class="outcome muted">
+                            Open the Google authorization URL in your browser, then paste the returned code below.
+                          </p>
+
+                          <div class="login-url-box mono">{url()}</div>
+
+                          <div class="row-start">
+                            <Button
+                              disabled={isBusy()}
+                              label="Open sign-in URL"
+                              onClick={() => void handleOpenUrl(url())}
+                              size="sm"
+                              variant="default"
+                            />
+
+                            <Button
+                              disabled={isBusy()}
+                              label="Copy URL"
+                              onClick={() => void props.onCopy(url()).then((outcome) => setFeedback(outcome))}
                               size="sm"
                               variant="outline"
                             />
+
+                            <Button
+                              ariaLabel="Cancel sign-in"
+                              disabled={isCancelling()}
+                              label="Cancel"
+                              onClick={() => void handleCancelLogin()}
+                              size="sm"
+                              variant="ghost"
+                            />
+                          </div>
+
+                          <TextField
+                            autocomplete="off"
+                            disabled={isBusy()}
+                            label="Authorization code"
+                            maxLength={CODE_MAX_LENGTH}
+                            onChange={setAuthCode}
+                            password={true}
+                            placeholder="Paste authorization code"
+                            spellcheck={false}
+                            value={authCode()}
+                          />
+
+                          <div class="row-start">
+                            <Button
+                              disabled={isBusy()}
+                              label={isBusy() ? 'Completing…' : 'Complete sign-in'}
+                              onClick={() => void handleSubmitCode()}
+                              size="sm"
+                              variant="default"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </Show>
+
+                    <Outcome feedback={feedback()} />
+                  </Card>
+                </Show>
+              </Section>
+
+              <Section title="Quota & Credits">
+                <Card>
+                  <Show fallback={<p class="outcome muted">{usageFallback()}</p>} when={meters().length > 0}>
+                    <div class="item-list">
+                      <For each={meters()} keyed={(item) => item.label}>
+                        {(item) => (
+                          <div class="quota-row">
+                            <div class="quota-meta">
+                              <span>{item().label}</span>
+
+                              <span class="num muted">
+                                <Show when={item().tone === 'error'}>
+                                  <strong class="quota-low error-text">Low · </strong>
+                                </Show>
+
+                                {`${item().usedPercent}% used · ${item().resetLabel}`}
+                              </span>
+                            </div>
+
+                            <Meter label={item().label} tone={item().tone} value={item().usedPercent} />
                           </div>
                         )}
-                      </Show>
-
-                      <Outcome feedback={creditsFeedback()} />
+                      </For>
                     </div>
-                  )}
-                </Show>
-              </Card>
-            </Section>
-          </>
-        )}
-      </ResourceView>
+                  </Show>
 
-      <RemoteControlSection
-        api={props.api}
-        onOpenUrl={props.onOpenUrl}
-        onRefresh={props.onRefreshRemoteControl}
-        remoteControl={props.remoteControl}
-      />
+                  <Show when={account().credits}>
+                    {(credits) => (
+                      <div class="field-list">
+                        <FieldRow label="G1 Credits remaining" mono={true} value={String(credits().remainingCredits)} />
+
+                        <Show when={httpsUrlOf(credits().upgradeUri)}>
+                          {(uri) => (
+                            <div class="row-start">
+                              <Button
+                                label="Manage G1 credits"
+                                onClick={() => void props.onOpenUrl(uri()).then((outcome) => setCreditsFeedback(outcome))}
+                                size="sm"
+                                variant="outline"
+                              />
+                            </div>
+                          )}
+                        </Show>
+
+                        <Outcome feedback={creditsFeedback()} />
+                      </div>
+                    )}
+                  </Show>
+                </Card>
+              </Section>
+            </>
+          )}
+        </ResourceView>
+
+        <RemoteControlSection
+          api={props.api}
+          onOpenUrl={props.onOpenUrl}
+          onRefresh={props.onRefreshRemoteControl}
+          remoteControl={props.remoteControl}
+        />
+      </div>
+
+      <p class="tab-footnote">
+        This extension never calls Google and never reads your credentials: everything runs through the official agy
+        CLI on this machine.
+      </p>
     </div>
   );
 }

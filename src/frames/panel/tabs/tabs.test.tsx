@@ -203,6 +203,27 @@ describe('AccountTab', () => {
     view.dispose();
   });
 
+  it('ends with a note that it never calls Google and runs everything through agy, even when the read fails', () => {
+    const view = mountView(() => (
+      <AccountTab
+        account={{ error: 'Service down', status: 'error' }}
+        api={makeFailingApi()}
+        onCopy={copied}
+        onOpenUrl={noFeedback}
+        onRefresh={refreshNothing}
+        onRefreshRemoteControl={refreshNothing}
+        remoteControl={INACTIVE_DAEMON}
+      />
+    ));
+
+    const footnote = 'This extension never calls Google and never reads your credentials: '
+      + 'everything runs through the official agy CLI on this machine.';
+
+    expect(view.root.textContent.replaceAll(/\s+/gu, ' ').trimEnd().endsWith(footnote)).toBe(true);
+
+    view.dispose();
+  });
+
   it('reports every failed sign-in step as an alert', async () => {
     const api = makeFailingApi();
     const login: AgyLoginState = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };

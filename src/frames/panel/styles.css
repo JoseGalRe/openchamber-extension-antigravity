@@ -2,8 +2,19 @@ html {
   overflow-y: scroll;
 }
 
+/* The Panel fills the frame's height, so a tab can keep a note at the bottom of the page. */
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
   padding: 12px;
+}
+
+#root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
 }
 
 html[data-surface="page"] body {
@@ -25,7 +36,9 @@ html[data-surface="page"] #root {
    narrow drawer keep one column whatever the window size. */
 .panel-shell {
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   gap: 12px;
   container: panel / inline-size;
 }
@@ -176,6 +189,22 @@ html[data-surface="page"] #root {
   font-size: 12px;
   line-height: 1.5;
   max-width: 72ch;
+}
+
+.tab-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* At the bottom of the page when the tab is shorter than the frame, right after its sections otherwise. */
+.tab-footnote {
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
+  color: var(--oc-muted, #8e939e);
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 /* Narrow, a tab stacks its sections as before. Wide, they pair in two columns; a wide section (a long list) and
