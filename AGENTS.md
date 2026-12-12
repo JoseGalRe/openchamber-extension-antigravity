@@ -1,26 +1,56 @@
 # openchamber-extension-antigravity
 
 An OpenChamber extension for Google Antigravity. It carries the published OpenCode plugin
-`@josegalre/opencode-plugin-antigravity-acp` into the OpenCode that OpenChamber starts, and shows the Antigravity quota on
-OpenChamber's Usage page from a local service that runs the official `agy` CLI. It ships as a ZIP installed from
-Settings → Extensions, and has no frame: no panel page, rail icon or status section.
+`@josegalre/opencode-plugin-antigravity-acp` into the OpenCode that OpenChamber starts, shows the Antigravity quota on
+OpenChamber's Usage page from a local service that runs the official `agy` CLI, and adds two frames over the same
+service: the Antigravity panel (rail icon, full page and mobile; account, tools, maintenance and diagnostics tabs) and
+a Work Status section (sign-in state and the first quota meters). It ships as a ZIP installed from Settings →
+Extensions.
 
 The plugin lives in `../opencode-plugin-antigravity-acp`. Its boundaries, toolchain and code format apply here too;
 this file repeats what this repository needs and adds what is its own.
 
+## Read when
+
+- **`docs/verified-facts.md`**: before relying on how OpenChamber or `agy` behaves (a limit, an output format, an
+  environment detail). Add what you verify, with the version and date.
+- **`docs/releasing.md`**: before a release or a change under `.github/workflows/`.
+- **`PRODUCT.md`** and **`DESIGN.md`**: before changing what the Panel or the Work Status section offers or how they
+  look.
+
 ## Boundaries that do not move
 
-- **`agy` is the only source** (decided 2026-11-25). The service learns about Antigravity only by running one of
-  `agy`'s own slash commands in print mode (`agy --print /usage --output-format json`), as the user would in a terminal.
-  Never read `agy`'s or Antigravity's credentials, never call a Google endpoint, never pass a flag that changes where
-  `agy` connects. OpenChamber's built-in Antigravity usage provider reads the credentials from disk and calls Google's
-  quota endpoint with them; that is exactly what this extension does not do.
-- **`/usage` only after `/help`** (decided 2026-11-25). `agy` 1.5.17 sends a slash command it does not know to the
-  model as a prompt, which starts a conversation and spends quota. So the service runs `/help` once per `agy` build
-  (path, size, modification time) and runs `/usage` only when `agy` answered `/help` as the `help` command and its list
-  names `usage`. A build that answered either command as a model turn (no `command`, or another `command.name`), or
+- **`agy` is the only source** (decided 2026-11-25, widened 2026-12-11). The service learns about Antigravity and acts
+  on it only by running `agy` as the user would in a terminal: a slash command its `/help` lists in print mode
+  (`agy --print /usage --output-format json`), or, since 2026-12-11, one of these native subcommands: `--help`,
+  `--version`, `usage --json`, `login --status`, `login --no-browser`, `logout`, `models`, `conversations` (`list`,
+  `clean`, `compact`, each action also as `--dry-run`; `compact --undo` and `--delete-backups`), `mcp`, `plugin`,
+  `remote-control`, `update`, `changelog`. `login --no-browser` relays the authorization code the user pastes
+  to `agy`'s stdin; the service never logs or stores it (it keeps it only to scrub it from a failure message). Every
+  name, id or target the Panel sends is validated before it reaches `agy` (no leading `-`, no control character,
+  conversation ids as `agy` lists them, a clean needs a non-zero filter and `keepRecent` alone keeps at least one,
+  the code passes `isValidLoginCode`, which the Panel shares), and `mcp add` passes the command after `--`. Never read
+  `agy`'s or Antigravity's credentials, never call a Google endpoint, never pass a flag that changes where `agy`
+  connects. The one variable the service adds to `agy`'s environment is `XDG_RUNTIME_DIR` (`/run/user/<uid>`, when
+  unset and the user owns it): the systemd user runtime folder `agy remote-control` needs to reach the user bus that
+  runs its daemon, not where `agy` connects. `agy` never gets OpenChamber's `OPENCHAMBER_SERVICE_*` (port, token).
+  OpenChamber's built-in Antigravity usage provider reads the credentials from disk and calls Google's quota endpoint
+  with them; that is exactly what this extension does not do.
+- **`/usage` only after `/help`** (decided 2026-11-25; native read added 2026-12-11). `agy` 1.5.17 sends a slash
+  command it does not know to the model as a prompt, which starts a conversation and spends quota. So the usage read
+  first runs `agy --help` once per `agy` build (path, size, modification time; native and offline, 3 seconds at most)
+  and, when its `Available subcommands:` list names `usage`, reads `agy usage --json` (the same JSON as the print path).
+  A `--help` that times out, or a `usage --json` answered as a model turn or another command, ends that read with a
+  failed reading and counts as not listing `usage`: later reads of that build take the print path (one that could not
+  start is asked again). So a request runs at most `--help` and `usage --json` (3 + 8 seconds) or `/help` and `/usage`
+  (8 + 8, after a `--help` that answered at once). A `--help` that answers without `usage` leaves the print path: the
+  service runs `/help` once per build and runs `/usage` only when `agy` answered `/help` as the `help` command and its
+  list names `usage`. A build that answered either command as a model turn (no `command`, or another `command.name`), or
   whose `/help` timed out or failed (a real `/help` answers at once, offline), is never asked again while the service
-  runs. Never run `agy --print` with anything but a slash command its `/help` lists, tests and manual checks included.
+  runs. The account's `/credits` read shares that one `/help` per build (the Probe in `src/agy/usage/`): it runs only
+  when the list names `credits`, a `/credits` that times out is not asked again for that build, and one answered as a
+  model turn makes the whole build unfit. Never run `agy --print` with anything but a slash command its `/help` lists,
+  tests and manual checks included.
 - **The plugin as published** (decided 2026-11-25; `tui.js` added 2026-12-10). The ZIP carries the npm package's
   `dist/index.js` and, since plugin 0.12.0, its `dist/tui.js` byte for byte, with its LICENSE, in `dist/plugin/`: no
   patching, no wrapper. The folder's `package.json` maps `exports` `.` and `./server` to `index.js` and `./tui` to
@@ -34,26 +64,70 @@ this file repeats what this repository needs and adds what is its own.
   with `"models": "all"`) goes in `usage.windows` too, one window per window named `Others (<window>)`; a second group
   with the same window keeps `<group name> (<window>)`. Windows, not model quotas: OpenChamber shows a model's first
   window only and puts that window's localized label beside the name, so `Others (5h)` as a model read
-  `Others (5h) · 5 horas`, while a window is shown under its own key. All windows together stay within OpenChamber's 32. A group `/usage` does not list is not shown.
+  `Others (5h) · 5 horas`, while a window is shown under its own key. All windows together stay within OpenChamber's
+  32. A group `/usage` does not list is not shown.
 
 ## Layout
 
-`src/` has one folder per domain (`agy`, `openchamber`) and, inside it, one folder per module that holds the module,
-its `*.types.ts` and its `*.test.ts`. Nothing but `src/index.ts` sits directly in `src/` or in a domain folder.
+`src/` has one folder per domain (`agy`, `openchamber`, `frames`) and, inside it, one folder per module that holds the
+module, its `*.types.ts` and its `*.test.ts`. Nothing but `src/index.ts` sits directly in `src/` or in a domain folder,
+except the frames' shared `base.css` and `tsconfig.json`.
 
 - `src/index.ts`: the service, the build entry. It reads `OPENCHAMBER_SERVICE_PORT` and `OPENCHAMBER_SERVICE_TOKEN`
   and listens on loopback.
 - `src/agy/cli/`: finds `agy` (the `PATH` OpenChamber hands the service, then `~/.local/bin`, where `agy` installs
-  itself) and runs one slash command in print mode, killed at its time limit.
-- `src/agy/usage/`: the usage read: the `/help` probe, the JSON schemas (`zod/mini`), the shared read in flight and the
-  last reading, kept for a minute whether it succeeded or not.
+  itself), runs a slash command in print mode or a native subcommand (`SIGTERM` at its time limit, `SIGKILL` two
+  seconds later; settled half a second after the process exits even if a daemon it started holds the pipes, which are
+  then drained and unreferenced, never closed, so the daemon lives), runs the interactive `agy login --no-browser`, and
+  derives `agy`'s environment (`XDG_RUNTIME_DIR`).
+- `src/agy/login-code/`: `isValidLoginCode`, the authorization code rule the service and the Panel share; no Node
+  built-in, so the frames import it.
+- `src/agy/usage/`: the usage read: the native `agy --help` check and `usage --json` read, the `/help` Probe (shared
+  with `/credits`) for the print path, the JSON schemas (`zod/mini`), the shared read in flight and the last reading,
+  kept for a minute whether it succeeded or not.
+- `src/agy/commands/`: the `agy` client behind the Panel and Work Status routes: the native subcommands, their parsers
+  (the clean, compact and backup dry runs as a `ConversationsPreview`), and stale-while-revalidate caches that keep
+  only successful reads (a missing `agy` is never cached; the backup listing is emptied by every conversations action).
 - `src/openchamber/usage-card/`: the reading as OpenChamber's usage card (`QuotaProviderUsageData`).
-- `src/openchamber/service/`: the HTTP server on OpenChamber's service contract: the bearer token, `GET /health` and
-  `POST /quota`.
-- `tests/fixtures/fake-agy.ts`: a stand-in for `agy`'s print mode (its `/usage` lists the Claude and GPT group as 1.5.27
-  does), run through a `#!/bin/sh` `agy` the tests
-  write in a temporary folder. `FAKE_AGY` picks how it behaves (`ok`, `no-usage`, `turn`, `slow`, `error`);
-  `FAKE_AGY_LOG` records its arguments. Tests never run the real `agy`.
+- `src/openchamber/service/`: the HTTP server on OpenChamber's service contract: the bearer token, `GET /health`,
+  `POST /quota`, and the Panel and Work Status routes (`400 INVALID_BODY` for a body it refuses, `405` with `Allow` for
+  a known path on the wrong method). The previews are reads, not jobs: `POST /conversations/clean/preview` (the clean's
+  filters without `dryRun`), `POST /conversations/compact/preview` and `GET /conversations/backups` answer `200` with a
+  `ConversationsPreview`, or `502 { error: 'AGY_FAILED', message }` when `agy` gave none (an empty preview would read
+  as nothing to touch). `POST /conversations/compact/undo` (`{ ids }`, at least one) and
+  `POST /conversations/compact/delete-backups` (`{ ids? }`) are `conversations` jobs. Every route answers within 12 to
+  15 seconds, since OpenChamber cuts a service request at 20 (`docs/verified-facts.md`): an action answers its
+  `CommandActionResult` or a `PendingAction` (`{ jobId, pending: true }`) to poll on `GET /jobs?id=`;
+  `/login/start` and `/login/code` answer the current state (`starting`, `completing`) after 12 seconds and the Panel
+  polls `GET /account?fresh=1`; the account read stops at 15 seconds and leaves out a late `/usage` or `/credits`.
+- `src/openchamber/jobs/`: the action jobs, keyed by the resource they work on (`plugin:<name>`, `mcp:<name>`,
+  `conversations`, `remote-control`, `update`, `logout`, `plugins/import`), one at a time per resource: the same
+  action with equal arguments answers the running job, anything else `409 { error: 'BUSY', message }`; at most 16
+  run (`429 BUSY` past that). A 12-second reply wait; finished results kept ten minutes, at most 16 of them.
+- `src/openchamber/global-plugin/`: looks for a copy of the plugin the user installed in OpenCode's global config or
+  plugins folder, which would shadow the bundled one.
+- `src/frames/panel/`: the Panel (Solid), with its Account, Tools, Maintenance and Diagnostics tabs in `tabs/`.
+- `src/frames/status/`: the Work Status section: sign-in state, quick actions and the first quota meters.
+- `src/frames/ui/`: the Solid wrappers over the SDK's controls and the icons both frames share.
+- `src/frames/service-client/`: the frames' typed client for the service routes, and the quota formatting they share.
+- `src/frames/testing/`: the frames' test helpers (role and label queries, typing that waits for Solid's flush,
+  deferred answers, mounting a view); only tests import it.
+- `tests/fixtures/fake-agy.ts`: a stand-in for `agy`, run through a `#!/bin/sh` `agy` the tests write in a temporary
+  folder. Print mode answers `/help`, `/usage` (it lists the Claude and GPT group as 1.5.27 does) and `/credits`;
+  `usage --json` answers what `/usage` does (and follows `turn`, `slow` and `error` too); the native subcommands the
+  client runs answer with `agy` 1.5.29's real output (`--help`'s subcommand names, the clean and compact dry runs,
+  `compact --undo` without ids, `No pre-compact backups found.`). `FAKE_AGY` picks how it behaves: `ok`, `no-usage`
+  (neither `/help` nor `--help` lists `usage`), `no-native-usage` (`--help` does not list `usage`), `backups`
+  (`compact --delete-backups --dry-run` lists two rows in the assumed, unverified format), `turn`, `slow`, `error`,
+  `signed-out`, and for `login --no-browser` `login-fail`, `login-slow`, `login-split` (the URL in two writes),
+  `login-other-url`, `login-plain-url`, `login-no-newline` (ends its output with the URL, taken once the output is idle
+  for 500 ms), `login-no-stdin` (closes its input: EPIPE), `login-hang`
+  (ignores `SIGTERM` once it has the code) and `login-daemon` (fails, leaving a daemon on its pipes). Its invalid-code
+  message echoes the code as typed and URL-encoded. `remote-control status` answers as 1.5.29 does: the user bus error
+  without `XDG_RUNTIME_DIR`, else `inactive` with the log hint on stderr. The fake-only subcommands `daemon` (leaves a
+  child that keeps writing to the stdout it inherited) and `stubborn` (ignores `SIGTERM`) test the runner.
+  `FAKE_AGY_LOG` records its arguments. Tests never run the real `agy`; a test that starts a process stops it by its
+  PID.
 - `scripts/zip.ts`: copies the plugin into `dist/plugin/` and the icon, then writes the ZIP; `zip-lib.ts` holds its
   pure parts and OpenChamber's install limits. `scripts/zip.test.ts` opens the ZIP `pnpm run zip` wrote and checks it as
   OpenChamber's installer does; it is skipped without one.
@@ -62,7 +136,10 @@ its `*.types.ts` and its `*.test.ts`. Nothing but `src/index.ts` sits directly i
 
 ## Toolchain
 
-Vite+ (`vp`) owns formatting, linting, the type check, tests and hooks, configured in `vite.config.ts` as in the plugin.
+Vite+ (`vp`) owns formatting, Oxlint, the type check, tests and hooks, configured in `vite.config.ts` as in the plugin.
+ESLint runs beside it (`eslint.config.ts`, loaded natively with `--flag unstable_native_nodejs_ts_config`):
+`@josegalre/code-standards-eslint` for style and `eslint-plugin-solid` (its `v2` config) for the frames' reactivity.
+Fix what a rule reports instead of disabling it. cspell checks the spelling of code and docs (`cspell.json`).
 
 - Node `>=26.13.1` and pnpm `>=12.16.1` for development (`engines`). The service itself is built for Node 22
   (`target: 'node22'`): OpenChamber runs it with its own runtime, Node under Electron or Bun on the web.
@@ -70,43 +147,20 @@ Vite+ (`vp`) owns formatting, linting, the type check, tests and hooks, configur
   file, `dist/service/index.js`, which imports only Node built-ins. Its banner carries the licenses of what it bundles
   (`BUNDLED_LICENSES`).
 - `pnpm run zip`: the build, then `scripts/zip.ts`: `dist/openchamber-extension-antigravity-<version>.zip`.
-- `pnpm ready`: `vp check`, the ZIP, then `vp test`.
-- Scripts: `build`, `zip`, `test`, `lint:check` / `lint:fix`, `format:check` / `format:fix`, `cspell:check`, `ready`,
-  `release`. Name new ones `<tool>:<action>`.
+- `pnpm ready`, the gate CI runs: `vp check --no-fmt`, `eslint:check`, `cspell:check`, the ZIP, then
+  `vp test --coverage` (100% of statements, branches, functions and lines).
+- Scripts: `build`, `zip`, `test` / `test:coverage`, `lint:check` / `lint:fix` (Oxlint), `eslint:check` /
+  `eslint:fix`, `cspell:check`, `ready`, `release`, and `eslint`, the bare command the other two extend. Name new ones
+  `<tool>:<action>`. ESLint keeps a cache in `node_modules/.cache/eslint.json`; delete it when a result looks stale.
 - `pnpm-workspace.yaml` exempts the plugin and `@openchamber/sdk` from the one-day release age: both are released
   together with this extension.
 - A new plugin version: bump the `@josegalre/opencode-plugin-antigravity-acp` pin, `pnpm install`, `pnpm ready`, and
   release the extension.
 - To try the built service against the real `agy`, start `dist/service/index.js` with `OPENCHAMBER_SERVICE_PORT` and
   `OPENCHAMBER_SERVICE_TOKEN` under `env -i PATH=/usr/bin:/bin HOME=$HOME` (OpenChamber hands a service only PATH, HOME,
-  temp and locale), `POST /quota` a `usage.read` with that bearer, and stop it by its PID.
-- CI runs per tag, never per commit, as in the plugin: pushes to `main` run nothing. A `v*` tag runs
-  `.github/workflows/publish.yml` on both hosts: on GitHub its `publish` and `release` jobs, on the Gitea mirror its
-  `ready` job only (`pnpm ready` on the self-hosted runner labelled `linux`). `.github/workflows/ci.yml` runs the same
-  gate for pull requests and manual runs. Gitea reads `.github/workflows` because the repository has no
-  `.gitea/workflows`. Do not add one.
-
-## Releases
-
-1. Bump `version` in `package.json` and write its `## <version>` section in `CHANGELOG.md` (`### Minor Changes` or
-   `### Patch Changes`, one bullet per change, written for the user). Commit.
-2. Run `GITEA_TOKEN=… pnpm release` (`scripts/release.ts`). It refuses uncommitted tracked changes, a missing
-   CHANGELOG section, or a tag `v<version>` that points elsewhere. It pushes the branch and the tag (created on HEAD
-   when missing), builds the ZIP again (`pnpm run zip`), and creates or updates the release on Gitea
-   (`http://127.0.0.1:7531`; `GITEA_URL` overrides) with that section as its notes and the ZIP attached.
-   `pnpm release --dry-run` only checks and prints.
-3. Push `main` and the tag to GitHub: `git push github main v<version>`. `.github/workflows/publish.yml` checks that
-   the tag is package.json's version, runs `pnpm ready`, and runs `npm publish` with npm trusted publishing (OIDC,
-   `id-token: write`, provenance), skipping a version npm already has. A second job, the only one with
-   `contents: write`, creates or updates the GitHub release with the same notes (`scripts/release-notes.ts`) and the
-   ZIP of that build. Actions are pinned to commit SHAs with the version in a comment; update both together.
-
-**npm.** The package is `@josegalre/openchamber-extension-antigravity`: `dist/service/`, `dist/plugin/`,
-`dist/icon.svg`, the README, the LICENSE and package.json with the manifest, the same files as the ZIP. OpenChamber
-installs from a folder, a ZIP or Git, not from npm, so an npm copy installs as a folder. The first version is published
-by hand; then the package's trusted publisher on npmjs.com names this repository and `publish.yml` and allows
-`npm publish`. `repository.url` must stay the GitHub repository: npm checks it against the provenance. The ZIP leaves
-the npm scope out of its name (`assetName`).
+  temp and locale), `POST /quota` a `usage.read` or `GET` a Panel route (`/account`, `/models`, …) with that bearer,
+  and stop it by its PID. Try an action only as a dry run (`POST /conversations/clean` with `dryRun: true`).
+- CI runs per tag, never per commit: see `docs/releasing.md`.
 
 ## Code format
 
@@ -115,36 +169,37 @@ The plugin's AGENTS.md (_Code format_) is the reference; in short:
 - Every type lives in the module's `*.types.ts`, private ones too, with a JSDoc block on the type and on every
   property. A function-typed property documents its parameters, result and an `@example`.
 - Value imports first, then `import type` (local before external); relative imports carry their `.ts` extension.
-- Functions and closures only, no classes; a callback passed to a function is a named function declared before the
-  call. `isolatedDeclarations` is on: every export carries an explicit type.
+- Functions and closures only, no classes. `isolatedDeclarations` is on: every export carries an explicit type.
+- No function that only forwards: pass the function itself (`listModels: modelsCache.get`) or call it where it is
+  needed. A callback of one expression used once is an inline arrow (`setTimeout(() => child.kill('SIGKILL'), …)`,
+  `createMemo(() => props.account.value)`, `keyed={(server) => server.name}`). A callback is a named function, declared
+  before the call, only when it has several statements, is used more than once, or its name says what the expression
+  does not (a type predicate, a domain rule such as `isCleanAmount`). Here this rule replaces the plugin's
+  named-callback rule (decided 2026-12-11).
 - Comments on declarations are `/** */` blocks on their own lines; an exported function's JSDoc has `@param` and
   `@returns`. `//` only inside a function body, for what the code cannot say. No file-header comments.
 - Blank lines between blocks as the plugin's _Blank lines_ says.
 
-## OpenChamber facts (2.7, SDK 2.7.3)
+## Frames
 
-- The usage provider is `ext-<panel.id>` (`ext-antigravity`, at most 28 characters); `usage.read` has 20 seconds.
-  `quota.providers: []` because no credential comes from OpenCode.
-- A panel with no `entry` is valid when the service provides a role (`provides: ["quota"]`): no rail icon.
-- `contributes.opencodePlugin` is a folder inside the package. OpenCode finds its entry by `exports` beside `name` and
-  loads it with nothing installed. OpenChamber passes the plugin no options, through `OPENCODE_CONFIG_CONTENT`.
-  OpenCode runs only the first plugin of an id and reports the other as a duplicate; checked on OpenCode 2.4.5, the
-  global config and the global plugins folder come before `OPENCODE_CONFIG`, which comes before
-  `OPENCODE_CONFIG_CONTENT` and the project's config, so a copy the user installed there wins over the extension's.
-- The service inherits only PATH, HOME, temp and locale from the host, and stops after 10 minutes without calls.
-- A failed card (`ok: false`) keeps OpenChamber's last sample; `configured: false` shows the card as not configured.
+The Panel and the Work Status section are Solid 2 (`solid-js` and `@solidjs/web`), each built as one classic IIFE
+bundle that OpenChamber loads in a sandboxed iframe. They talk only to this extension's service, through
+`src/frames/service-client/`.
 
-## Verified facts about `agy` (1.5.17, 2026-11-25)
-
-- `agy --print /<command> --output-format json` answers `{ conversation_id: "", status: "SUCCESS", usage, command:
-  { name, data } }` for a slash command, with zero tokens, in about three seconds. Without `command`, it ran a model
-  turn.
-- `/usage`'s `data.groups[]` has `name`, `description` and `buckets[]` of `{ id, name, description?, window: "5h" |
-  "weekly", remaining_fraction, reset_time? }`; the Gemini group's bucket ids start with `gemini-`, the Claude and GPT
-  group's with `3p-`. A window not used yet resets at `1970-01-01T00:00:00Z`. On 1.5.27 (2026-12-09) a Claude and
-  GPT window not used yet has no `reset_time` at all; the 0.5.0 schema required it and failed every read.
-- `/help` lists `commands[]` with `name`; `/credits` answers `{ remaining_credits, upgrade_uri }`; `/model` the default
-  model.
-- A failure prints `AGY_ERROR: {"short_error": …, "status": …}` on stderr.
-- Run with only `PATH=/usr/bin:/bin` and `HOME`, `agy` from `~/.local/bin` still answers `/usage`: it needs no other
-  variable from the session.
+- The host comes from `connectHost()` once, in `main.tsx`. A frame types it as a `Pick<HostClient, …>` of what it
+  calls, and its tests build their host from that same type, so a method the SDK does not have fails the type check.
+- Reactive reads stay in a tracked scope (JSX, `createMemo`, an effect's compute, an event handler). A prop read once
+  on purpose, such as the host, is read with `untrack(() => props.host)`. Flow callbacks (`<Show>`, `<For>`) read
+  their accessor inside the JSX they return, not at the top of the callback.
+- Every resource the service reads has its own `ResourceState` and its own error, and a newer answer always wins:
+  each read carries a sequence number and an older answer is dropped. Nothing is written after the frame unmounts.
+- JSX event handlers are inline arrows. The SDK kit (`@openchamber/sdk/ui`) is wrapped as Solid components in
+  `src/frames/ui/`; use those, and add a wrapper there before using a new kit control.
+- An action that changes the session or deletes something (sign out, clean, remove, uninstall, update) asks first in
+  an inline `ConfirmRow`, never a modal. Its result is an `Outcome`: `role="status"` with `Done:`, or `role="alert"`
+  with `Error:`, so success and failure are not told apart by color alone. Every control has an accessible name;
+  repeated buttons name their item (`Remove fs`).
+- Links open through the host only when they are `https:` (`isHttpsUrl`).
+- Tests query by role and label through `src/frames/testing/` and type with `typeInto`, which waits for Solid's flush;
+  no structural selectors and no `if (element)` guards.
+- UI copy is English.
