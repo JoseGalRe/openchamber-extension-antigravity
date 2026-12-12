@@ -1,5 +1,14 @@
 # openchamber-antigravity
 
+## 0.10.1
+
+### Patch Changes
+
+- The Work Status section takes the height its content needs, so it no longer shows an inner scrollbar on phones
+  (larger touch buttons) or when the **Low quota** line appears.
+- The Account tab ends with a note, at the bottom of the panel, that the extension never calls Google and never reads
+  your credentials: everything runs through the official `agy` CLI.
+
 ## 0.10.0
 
 ### Minor Changes
