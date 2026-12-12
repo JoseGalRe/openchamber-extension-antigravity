@@ -35,7 +35,11 @@ function account(fiveHourLeft = 0.6): GuestRequestResult {
 }
 
 function makeHost(serviceRequest: StatusHost['serviceRequest']): StatusHost {
-  return { openSurface: vi.fn<StatusHost['openSurface']>(() => Promise.resolve()), serviceRequest };
+  return {
+    openSurface: vi.fn<StatusHost['openSurface']>(() => Promise.resolve()),
+    serviceRequest,
+    setHeight: vi.fn<StatusHost['setHeight']>(() => Promise.resolve()),
+  };
 }
 
 function setHidden(isHidden: boolean): void {
@@ -44,12 +48,58 @@ function setHidden(isHidden: boolean): void {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   Reflect.deleteProperty(document, 'hidden');
   document.body.replaceChildren();
 });
 
 describe('StatusSection', () => {
+  it('asks the host for its content height whenever it changes, and stops when unmounted', async () => {
+    const observers: { readonly callback: () => void; readonly disconnect: () => void }[] = [];
+
+    let disconnects = 0;
+
+    // happy-dom's ResizeObserver never fires: this one fires when the test says the body changed size.
+    function FakeResizeObserver(callback: () => void): object {
+      const observer = { callback, disconnect: () => (disconnects += 1), observe: () => undefined };
+
+      observers.push(observer);
+
+      return observer;
+    }
+
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+
+    let height = 118.2;
+
+    vi.spyOn(document.body, 'getBoundingClientRect').mockImplementation(() => DOMRect.fromRect({ height }));
+
+    const host = makeHost(() => Promise.resolve(account()));
+
+    vi.mocked(host.setHeight).mockRejectedValueOnce(new Error('refused'));
+
+    const view = mountView(() => <StatusSection host={host} />);
+
+    await flush();
+
+    const [observer] = observers;
+
+    observer?.callback();
+    observer?.callback();
+    height = 152;
+    observer?.callback();
+    await flush();
+
+    expect(host.setHeight).toHaveBeenCalledTimes(2);
+    expect(host.setHeight).toHaveBeenNthCalledWith(1, 119);
+    expect(host.setHeight).toHaveBeenNthCalledWith(2, 152);
+
+    view.dispose();
+    expect(disconnects).toBe(1);
+  });
+
   it('shows account status and primary meters, and opens the Panel', async () => {
     const serviceRequest = vi.fn<StatusHost['serviceRequest']>(() => Promise.resolve(account()));
     const host = makeHost(serviceRequest);

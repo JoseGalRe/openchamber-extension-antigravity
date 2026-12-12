@@ -31,7 +31,28 @@ const OPEN_PANEL_FAILED = 'OpenChamber could not open the Antigravity panel.';
  */
 export function StatusSection(props: StatusSectionProps): JSX.Element {
   // The host is connected once in `main.tsx` and never replaced: the client is built from it once.
-  const api = createAntigravityApi(untrack(() => props.host));
+  const host = untrack(() => props.host);
+  const api = createAntigravityApi(host);
+
+  let reportedHeight = 0;
+
+  // The manifest's height is only where the section starts: the frame asks for its content's height whenever it
+  // changes (touch-sized buttons, the low-quota line), so it never scrolls. A refused height leaves the frame as is.
+  const resizeObserver = new ResizeObserver(async () => {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+
+    if (height === reportedHeight) {
+      return;
+    }
+
+    reportedHeight = height;
+
+    try {
+      await host.setHeight(height);
+    } catch {
+      // The host keeps the frame's current height.
+    }
+  });
 
   const [account, setAccount] = createSignal<AccountSnapshot | null>(null);
   const [error, setError] = createSignal<null | string>(null);
@@ -112,7 +133,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
 
   async function openPanel(): Promise<void> {
     try {
-      await props.host.openSurface(PANEL_SURFACE);
+      await host.openSurface(PANEL_SURFACE);
     } catch {
       setError(OPEN_PANEL_FAILED);
     }
@@ -141,6 +162,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
   }
 
   function handleMount(): void {
+    resizeObserver.observe(document.body);
     void refresh();
 
     if (!document.hidden) {
@@ -152,6 +174,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
     isDisposed = true;
     api.dispose();
     stopPolling();
+    resizeObserver.disconnect();
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
 

@@ -1,9 +1,10 @@
 import type { HostClient } from '@openchamber/sdk';
 
 /**
- * The part of OpenChamber's frame host the Work Status section uses: the local service and opening the Panel.
+ * The part of OpenChamber's frame host the Work Status section uses: the local service, opening the Panel, and asking
+ * for the frame height its content needs.
  */
-export type StatusHost = Pick<HostClient, 'openSurface' | 'serviceRequest'>;
+export type StatusHost = Pick<HostClient, 'openSurface' | 'serviceRequest' | 'setHeight'>;
 
 /**
  * Tone of the Work Status sign-in dot.
