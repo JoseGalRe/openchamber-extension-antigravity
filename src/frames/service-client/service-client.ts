@@ -5,26 +5,16 @@ import type { AgyLoginState } from '../../agy/cli/cli.types.ts';
 import type {
   AccountSnapshot,
   ActionReply,
-  AddMcpServerInput,
-  CleanConversationsOptions,
   CommandActionResult,
-  CompactConversationsOptions,
   ConversationsPreview,
   ConversationsSnapshot,
   DiagnosticsSnapshot,
-  McpServerItem,
-  ModelItem,
-  PendingAction,
-  PluginItem,
   RemoteControlStatus,
 } from '../../agy/commands/commands.types.ts';
-import type { UsageReading } from '../../agy/usage/usage.types.ts';
+import type { UsageGroup, UsageReading } from '../../agy/usage/usage.types.ts';
 import type {
   AntigravityApi,
-  CleanPreviewOptions,
   FrameServiceHost,
-  MeterBucket,
-  MeterGroup,
   QuotaMeterItem,
   ServiceFailure,
   ServiceResult,
@@ -259,14 +249,8 @@ export function formatResetTitle(resetTime = ''): null | string {
   return `Resets ${formatted}`;
 }
 
-function isGeminiGroup(group: MeterGroup): boolean {
-  for (const bucket of group.buckets) {
-    if (bucket.id.startsWith('gemini-')) {
-      return true;
-    }
-  }
-
-  return false;
+function isGeminiGroup(group: UsageGroup): boolean {
+  return group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
 }
 
 function meterTone(usedPercent: number): 'error' | 'primary' | 'warning' {
@@ -278,16 +262,6 @@ function meterTone(usedPercent: number): 'error' | 'primary' | 'warning' {
 }
 
 const METER_WINDOWS = ['5h', 'weekly'] as const;
-
-function bucketFor(group: MeterGroup, windowKey: string): MeterBucket | undefined {
-  for (const bucket of group.buckets) {
-    if (bucket.window === windowKey) {
-      return bucket;
-    }
-  }
-
-  return undefined;
-}
 
 /**
  * Converts a `UsageReading` into ordered `QuotaMeterItem` rows: Gemini windows first, named `Gemini (<window>)`, then
@@ -306,15 +280,13 @@ export function formatQuotaMeters(usage: UsageReading): readonly QuotaMeterItem[
   const items: QuotaMeterItem[] = [];
   const taken = new Set<string>();
 
-  const sortedGroups = usage.groups.toSorted((first, second) => {
-    return Number(isGeminiGroup(second)) - Number(isGeminiGroup(first));
-  });
+  const sortedGroups = usage.groups.toSorted((first, second) => Number(isGeminiGroup(second)) - Number(isGeminiGroup(first)));
 
   for (const group of sortedGroups) {
     const prefix = isGeminiGroup(group) ? 'Gemini' : 'Others';
 
     for (const windowKey of METER_WINDOWS) {
-      const bucket = bucketFor(group, windowKey);
+      const bucket = group.buckets.find((candidate) => candidate.window === windowKey);
 
       if (!bucket) {
         continue;
@@ -344,11 +316,13 @@ export function formatQuotaMeters(usage: UsageReading): readonly QuotaMeterItem[
  *
  * @param url Candidate URL from the local service.
  *
- * @returns `true` for a parseable `https:` URL.
+ * @returns `true` for an HTTPS URL without credentials, control characters or invisible format characters.
  */
 export function isHttpsUrl(url: string): boolean {
   try {
-    return new URL(url).protocol === 'https:';
+    const parsed = new URL(url);
+
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !/[\p{Cc}\p{Cf}]/u.test(url);
   } catch {
     return false;
   }
@@ -363,14 +337,6 @@ export function isHttpsUrl(url: string): boolean {
  */
 export function httpsUrlOf(url: string | undefined): string | undefined {
   return url !== undefined && isHttpsUrl(url) ? url : undefined;
-}
-
-function isPendingAction(reply: ActionReply): reply is PendingAction {
-  return 'pending' in reply;
-}
-
-function unwrapItems<T>(result: ServiceResult<{ readonly items: readonly T[] }>): ServiceResult<readonly T[]> {
-  return result.ok ? { ok: true, value: result.value.items } : result;
 }
 
 function withFresh(path: string, isFresh?: boolean): string {
@@ -478,15 +444,25 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     return request({ body: JSON.stringify(payload), method: 'POST', path }, schema);
   }
 
-  async function settleAction(first: ServiceResult<ActionReply>): Promise<ServiceResult<CommandActionResult>> {
-    let reply = first;
+  async function list<T>(
+    path: string,
+    schema: z.ZodMiniType<{ items: T[] }>,
+    isFresh?: boolean,
+  ): Promise<ServiceResult<readonly T[]>> {
+    const result = await request({ method: 'GET', path: withFresh(path, isFresh) }, schema);
+
+    return result.ok ? { ok: true, value: result.value.items } : result;
+  }
+
+  async function act(path: string, payload: unknown): Promise<ServiceResult<CommandActionResult>> {
+    let reply = await post(path, payload, actionReplySchema);
 
     for (let pollsLeft = JOB_POLL_LIMIT; ; pollsLeft -= 1) {
       if (!reply.ok) {
         return reply;
       }
 
-      if (!isPendingAction(reply.value)) {
+      if (!('pending' in reply.value)) {
         return { ok: true, value: reply.value };
       }
 
@@ -510,102 +486,90 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     }
   }
 
-  /**
-   * Runs a mutating action and follows its job until it finishes.
-   *
-   * @param path Route of the action.
-   * @param payload JSON body.
-   *
-   * @returns The finished action's result, or a failure.
-   */
-  async function act(path: string, payload: unknown): Promise<ServiceResult<CommandActionResult>> {
-    return settleAction(await post(path, payload, actionReplySchema));
-  }
-
   return {
-    addMcpServer: (input: AddMcpServerInput) => {
+    addMcpServer: (input) => {
       return act('/mcp/add', input);
     },
     cancelLogin: () => {
       return post('/login/cancel', {}, okSchema);
     },
-    cleanConversations: (options: CleanConversationsOptions) => {
+    cleanConversations: (options) => {
       return act('/conversations/clean', options);
     },
-    compactConversations: (options: CompactConversationsOptions) => {
+    compactConversations: (options) => {
       return act('/conversations/compact', options);
     },
-    deleteBackups: (ids?: readonly string[]) => {
-      return act('/conversations/compact/delete-backups', ids ? { ids } : {});
+    deleteBackups: (ids) => {
+      return act('/conversations/compact/delete-backups', { ids });
     },
     dispose,
-    getAccount: (isFresh?: boolean) => {
+    getAccount: (isFresh) => {
       return request({ method: 'GET', path: withFresh('/account', isFresh) }, accountSnapshotSchema);
     },
-    getDiagnostics: (isFresh?: boolean) => {
+    getDiagnostics: (isFresh) => {
       return request({ method: 'GET', path: withFresh('/diagnostics', isFresh) }, diagnosticsSchema);
     },
-    getRemoteControl: (isFresh?: boolean) => {
+    getRemoteControl: (isFresh) => {
       return request({ method: 'GET', path: withFresh('/remote-control', isFresh) }, remoteControlSchema);
     },
-    importPlugins: (source: 'claude' | 'gemini') => {
+    importPlugins: (source) => {
       return act('/plugins/import', { source });
     },
-    installPlugin: (target: string) => {
+    installPlugin: (target) => {
       return act('/plugins/install', { target });
     },
-    listBackups: (isFresh?: boolean) => {
+    listBackups: (isFresh) => {
       return request({ method: 'GET', path: withFresh('/conversations/backups', isFresh) }, conversationsPreviewSchema);
     },
-    listConversations: (sort: 'age' | 'size', limit: number, isFresh?: boolean) => {
+    listConversations: (sort, limit, isFresh) => {
       return request(
         { method: 'GET', path: withFresh(`/conversations?sort=${sort}&limit=${limit}`, isFresh) },
         conversationsSnapshotSchema,
       );
     },
-    listMcpServers: async (isFresh?: boolean): Promise<ServiceResult<readonly McpServerItem[]>> => {
-      return unwrapItems(await request({ method: 'GET', path: withFresh('/mcp', isFresh) }, mcpResponseSchema));
+    listMcpServers: (isFresh) => {
+      return list('/mcp', mcpResponseSchema, isFresh);
     },
-    listModels: async (isFresh?: boolean): Promise<ServiceResult<readonly ModelItem[]>> => {
-      return unwrapItems(await request({ method: 'GET', path: withFresh('/models', isFresh) }, modelsResponseSchema));
+    listModels: (isFresh) => {
+      return list('/models', modelsResponseSchema, isFresh);
     },
-    listPlugins: async (isFresh?: boolean): Promise<ServiceResult<readonly PluginItem[]>> => {
-      return unwrapItems(await request({ method: 'GET', path: withFresh('/plugins', isFresh) }, pluginsResponseSchema));
+    listPlugins: (isFresh) => {
+      return list('/plugins', pluginsResponseSchema, isFresh);
     },
     logout: () => {
       return act('/logout', {});
     },
-    previewClean: (options: CleanPreviewOptions) => {
+    previewClean: (options) => {
       return post('/conversations/clean/preview', options, conversationsPreviewSchema);
     },
-    previewCompact: (options: CompactConversationsOptions) => {
+    previewCompact: (options) => {
       return post('/conversations/compact/preview', options, conversationsPreviewSchema);
     },
-    removeMcpServer: (name: string) => {
+    removeMcpServer: (name) => {
       return act('/mcp/remove', { name });
     },
     runUpdate: () => {
       return act('/update', {});
     },
-    setRemoteControl: (action: 'start' | 'stop') => {
+    setRemoteControl: (action) => {
       return act('/remote-control', { action });
     },
     startLogin: () => {
       return post('/login/start', {}, loginStateSchema);
     },
-    submitLoginCode: (code: string) => {
+    submitLoginCode: (code) => {
       return post('/login/code', { code }, loginStateSchema);
     },
-    toggleMcpServer: (name: string, enabled: boolean) => {
+    toggleMcpServer: (name, enabled) => {
       return act('/mcp/toggle', { enabled, name });
     },
-    togglePlugin: (name: string, enabled: boolean) => {
+    togglePlugin: (name, enabled) => {
       return act('/plugins/toggle', { enabled, name });
     },
-    undoCompact: (ids: readonly string[]) => {
+    undoCompact: (ids) => {
       return act('/conversations/compact/undo', { ids });
     },
-    uninstallPlugin: (name: string) => {
+    uninstallPlugin: (name) => {
       return act('/plugins/uninstall', { name });
     },
   };

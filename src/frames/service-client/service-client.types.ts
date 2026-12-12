@@ -26,42 +26,6 @@ export type FrameServiceHost = Pick<HostClient, 'serviceRequest'>;
 export type CleanPreviewOptions = Omit<CleanConversationsOptions, 'dryRun'>;
 
 /**
- * A usage group as the quota meters need it: its name and its buckets' ids and windows.
- */
-export type MeterGroup = {
-  /**
-   * Buckets of the group; a Gemini group's bucket ids start with `gemini-`.
-   */
-  readonly buckets: readonly MeterBucket[];
-  /**
-   * Group name as `/usage` lists it, such as `Claude and GPT models`.
-   */
-  readonly name: string;
-};
-
-/**
- * A usage bucket as the quota meters need it.
- */
-export type MeterBucket = {
-  /**
-   * Bucket id, such as `gemini-5h`.
-   */
-  readonly id: string;
-  /**
-   * Fraction of the window left, between 0 and 1.
-   */
-  readonly remaining_fraction: number;
-  /**
-   * ISO reset timestamp, absent or at the epoch while the window is unused.
-   */
-  readonly reset_time?: string | undefined;
-  /**
-   * Window the bucket measures, such as `5h` or `weekly`.
-   */
-  readonly window: string;
-};
-
-/**
  * Categorized client-side failure reasons when talking to the local Service.
  */
 export type ServiceFailure =

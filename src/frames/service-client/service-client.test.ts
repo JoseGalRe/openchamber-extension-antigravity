@@ -100,6 +100,10 @@ describe('formatResetTime and formatQuotaMeters', () => {
 describe('isHttpsUrl', () => {
   it('accepts only parseable https URLs', () => {
     expect(isHttpsUrl('https://antigravity.google/g1-upgrade')).toBe(true);
+    expect(isHttpsUrl('https://accounts.google.com@other.example/')).toBe(false);
+    expect(isHttpsUrl('https://:password@other.example/')).toBe(false);
+    expect(isHttpsUrl('https://example.com/\npath')).toBe(false);
+    expect(isHttpsUrl('https://example.com/\u{202E}path')).toBe(false);
     expect(isHttpsUrl('ftp://antigravity.google/')).toBe(false);
     expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
     expect(isHttpsUrl('not a url')).toBe(false);
