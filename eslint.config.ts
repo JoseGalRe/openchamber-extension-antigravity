@@ -17,6 +17,7 @@ import { stylistic } from '@josegalre/code-standards-eslint/stylistic';
 import { typescript } from '@josegalre/code-standards-eslint/typescript';
 import { unicorn } from '@josegalre/code-standards-eslint/unicorn';
 import { yml } from '@josegalre/code-standards-eslint/yml';
+import solid from 'eslint-plugin-solid/configs/v2';
 
 export default eslintConfig(
   setup(),
@@ -39,6 +40,11 @@ export default eslintConfig(
   overrides(),
   {
     files: ['**/*.ts', '**/*.tsx'],
+    name: 'openchamber-extension-antigravity-solid-rules',
+    ...solid,
+  },
+  {
+    files: ['**/*.ts', '**/*.tsx'],
     name: 'openchamber-extension-antigravity-rules',
     rules: {
       'unicorn/import-style': ['error', {
@@ -58,7 +64,7 @@ export default eslintConfig(
     },
   },
   {
-    files: ['scripts/**/*.ts', 'src/agy/cli/**/*.ts'],
+    files: ['scripts/**/*.ts', 'src/agy/cli/**/*.ts', 'src/openchamber/global-plugin/**/*.ts'],
     name: 'openchamber-extension-antigravity-fs-rules',
     rules: {
       'security/detect-non-literal-fs-filename': ['off'],

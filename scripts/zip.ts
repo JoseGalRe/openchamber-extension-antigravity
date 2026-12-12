@@ -33,6 +33,14 @@ await copyFile(join(pluginRoot, 'LICENSE'), join(plugin, 'LICENSE'));
 await writeFile(join(plugin, 'package.json'), `${JSON.stringify(bundledPluginManifest(published), null, 2)}\n`);
 await copyFile(join(ROOT, 'assets', 'icon.svg'), join(ROOT, 'dist', 'icon.svg'));
 
+await copyFile(join(ROOT, 'src', 'frames', 'panel', 'index.html'), join(ROOT, 'dist', 'panel', 'index.html'));
+await copyFile(join(ROOT, 'src', 'frames', 'base.css'), join(ROOT, 'dist', 'panel', 'base.css'));
+await copyFile(join(ROOT, 'src', 'frames', 'panel', 'styles.css'), join(ROOT, 'dist', 'panel', 'styles.css'));
+
+await copyFile(join(ROOT, 'src', 'frames', 'status', 'index.html'), join(ROOT, 'dist', 'status', 'index.html'));
+await copyFile(join(ROOT, 'src', 'frames', 'base.css'), join(ROOT, 'dist', 'status', 'base.css'));
+await copyFile(join(ROOT, 'src', 'frames', 'status', 'styles.css'), join(ROOT, 'dist', 'status', 'styles.css'));
+
 const { bytes, size } = await buildZip(ROOT, await packageFiles(ROOT));
 
 const violations = limitViolations(size);

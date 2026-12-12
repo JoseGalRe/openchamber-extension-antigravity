@@ -9,7 +9,7 @@
     "*.ts": "$(capture).ts, $(capture).*.ts, $(capture)-*.ts, $(capture)-*.json",
     ".gitignore": ".gitattributes*, .gitignore*, .git-blame-ignore",
     "package.json": ".browserslist*, .editorconfig*, oxfmt*, oxlint*, cspell.json, opencode.json, *.config.ts, package*.json, tsconfig.*, pnpm*, .pnpm*, .npm*",
-    "README.md": "AGENTS.md, CLAUDE.md, CHANGELOG.md, LICENSE"
+    "README.md": "AGENTS.md, CLAUDE.md, CHANGELOG.md, DESIGN.md, PRODUCT.md, LICENSE"
   },
   "eslint.options": {
     "cache": true,
@@ -19,11 +19,14 @@
   },
   "eslint.validate": [
     "javascript",
+    "javascriptreact",
     "typescript",
+    "typescriptreact",
     "markdown",
     "yaml",
     "html",
-    "json"
+    "json",
+    "jsonc"
   ],
   "oxc.enable.oxlint": true,
   "oxc.enable.oxfmt": false,

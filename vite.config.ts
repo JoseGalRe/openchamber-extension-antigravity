@@ -1,18 +1,88 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import solid from '@solidjs/vite-plugin';
 import { defineConfig } from 'vite-plus';
 
 /**
- * Every dependency is bundled into the service, so its file carries their licenses.
+ * Resolves the bundled packages for their licenses. It resolves from inside `solid-js`, whose own dependency
+ * `@solidjs/signals` pnpm does not link at the root, and is anchored at this file rather than the working directory.
  */
-const BUNDLED_LICENSES = [
-  ['@openchamber/sdk', 'https://github.com/openchamber/openchamber'],
-  ['zod', 'https://github.com/colinhacks/zod'],
-].map(([name, url]) => {
-  const license = readFileSync(`node_modules/${name}/LICENSE`, 'utf8').trimEnd();
+const require = createRequire(join(dirname(fileURLToPath(import.meta.url)), 'node_modules', 'solid-js', 'package.json'));
 
-  return `Includes ${name} (${url}):\n${license}`;
-});
+/**
+ * Every dependency is bundled into each output file, so each bundle carries their licenses.
+ *
+ * @param packages Each bundled package's name and home page.
+ *
+ * @returns The banner with every license, for `pack`.
+ */
+function licenseBanner(packages: readonly (readonly [string, string])[]): { js: string } {
+  const notices = packages.map(([name, url]) => {
+    const entry = require.resolve(name);
+    const marker = `node_modules/${name}/`;
+    const file = join(entry.slice(0, entry.lastIndexOf(marker) + marker.length), 'LICENSE');
+    const license = readFileSync(file, 'utf8').trimEnd();
+
+    return `Includes ${name} (${url}):\n${license}`;
+  });
+
+  return { js: `/*\n${notices.join('\n\n')}\n*/` };
+}
+
+/**
+ * The SDK, bundled into the Service and both frames.
+ */
+const SDK = ['@openchamber/sdk', 'https://github.com/openchamber/openchamber'] as const;
+
+/**
+ * What every bundle shares: one minified ESM file with every dependency inside.
+ */
+const PACK_BASE = {
+  banner: licenseBanner([SDK, ['zod', 'https://github.com/colinhacks/zod']]),
+  clean: true,
+  deps: {
+    alwaysBundle: [/.*/],
+    onlyBundle: false as const,
+    onlyImport: [],
+  },
+  dts: false,
+  fixedExtension: false,
+  format: ['esm'] as ['esm'],
+  inputOptions: {
+    experimental: {
+      attachDebugInfo: 'none' as const,
+    },
+  },
+  minify: true,
+  platform: 'node' as const,
+  root: 'src',
+  sourcemap: false,
+  target: 'node22' as const,
+};
+
+/**
+ * A frame's bundle: one IIFE for the browser, with Solid's licenses too.
+ */
+const FRAME_PACK = {
+  ...PACK_BASE,
+  banner: licenseBanner([
+    SDK,
+    ['solid-js', 'https://github.com/solidjs/solid'],
+    ['@solidjs/web', 'https://github.com/solidjs/solid'],
+    ['@solidjs/signals', 'https://github.com/solidjs/signals'],
+    ['zod', 'https://github.com/colinhacks/zod'],
+  ]),
+  format: ['iife'] as ['iife'],
+  outputOptions: {
+    entryFileNames: '[name].js',
+  },
+  platform: 'browser' as const,
+  plugins: [solid()],
+  target: 'es2022' as const,
+};
 
 export default defineConfig({
   lint: {
@@ -33,7 +103,14 @@ export default defineConfig({
     },
     overrides: [
       {
-        files: ['**/*.test.ts', 'tests/**', 'scripts/**'],
+        env: {
+          browser: true,
+          node: false,
+        },
+        files: ['src/frames/**'],
+      },
+      {
+        files: ['**/*.test.ts', '**/*.test.tsx', 'tests/**', 'scripts/**'],
         rules: {
           'eslint/no-shadow': 'off',
           'typescript/no-base-to-string': 'off',
@@ -49,40 +126,29 @@ export default defineConfig({
       'import/no-cycle': 'error',
     },
   },
-  pack: {
-    banner: {
-      js: `/*\n${BUNDLED_LICENSES.join('\n\n')}\n*/`,
-    },
-    clean: true,
-    deps: {
-      alwaysBundle: [/.*/],
-      onlyBundle: false,
-      onlyImport: [],
-    },
-    /**
-     * The service is a program OpenChamber starts; nothing imports its types.
-     */
-    dts: false,
-    entry: {
-      index: 'src/index.ts',
-    },
-    fixedExtension: false,
-    format: ['esm'],
-    inputOptions: {
-      experimental: {
-        attachDebugInfo: 'none',
+  pack: [
+    {
+      ...PACK_BASE,
+      entry: {
+        index: 'src/index.ts',
       },
+      outDir: 'dist/service',
     },
-    minify: true,
-    outDir: 'dist/service',
-    platform: 'node',
-    root: 'src',
-    sourcemap: false,
-    /**
-     * OpenChamber runs the service with its own runtime: Node 22 or later under Electron, or Bun.
-     */
-    target: 'node22',
-  },
+    {
+      ...FRAME_PACK,
+      entry: {
+        main: 'src/frames/panel/main.tsx',
+      },
+      outDir: 'dist/panel',
+    },
+    {
+      ...FRAME_PACK,
+      entry: {
+        main: 'src/frames/status/main.tsx',
+      },
+      outDir: 'dist/status',
+    },
+  ],
   staged: {
     '*.{ts,tsx,json,yml,yaml}': 'pnpm run eslint --fix',
   },
@@ -93,12 +159,13 @@ export default defineConfig({
         '**/build/**',
         '**/dist/**',
         '**/.{git,cache,output,temp}/**',
-        '**/*.test.ts',
+        '**/*.test.{ts,tsx}',
         '**/*.types.ts',
-        'src/index.ts',
         '**/*.json',
+        'src/index.ts',
+        '**/main.tsx',
       ],
-      include: ['src/**/*.ts', 'scripts/release-lib.ts', 'scripts/zip-lib.ts'],
+      include: ['src/**/*.{ts,tsx}', 'scripts/release-lib.ts', 'scripts/zip-lib.ts'],
       thresholds: {
         branches: 100,
         functions: 100,
@@ -107,9 +174,28 @@ export default defineConfig({
         statements: 100,
       },
     },
-    environment: 'node',
     globals: true,
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    isolate: false,
+    projects: [
+      {
+        extends: true,
+        test: {
+          environment: 'node',
+          exclude: ['src/frames/**'],
+          include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+          name: 'node',
+        },
+      },
+      {
+        extends: true,
+        plugins: [solid()],
+        test: {
+          environment: 'happy-dom',
+          include: ['src/frames/**/*.test.{ts,tsx}'],
+          name: 'frames',
+        },
+      },
+    ],
     testTimeout: 30_000,
   },
 });
