@@ -111,5 +111,5 @@
   <circle cx="304" cy="237" r="4" fill="#2563eb"/>
   <text x="316" y="241" class="sans" font-size="12" fill="#1e293b">No credentials stored in extension</text>
   <circle cx="590" cy="237" r="4" fill="#ea580c"/>
-  <text x="602" y="241" class="sans" font-size="12" fill="#1e293b">Bundles <tspan class="mono" fill="#c2410c">opencode-plugin-antigravity-acp</tspan></text>
+  <text x="602" y="241" class="sans" font-size="12" fill="#1e293b">Bundles <tspan class="mono" fill="#c2410c">@josegalre/opencode-plugin-antigravity-acp</tspan></text>
 </svg>
