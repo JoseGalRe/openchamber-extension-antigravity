@@ -26,7 +26,8 @@
     "dist/panel",
     "dist/plugin",
     "dist/service",
-    "dist/status"
+    "dist/status",
+    "docs/assets"
   ],
   "publishConfig": {
     "access": "public"
