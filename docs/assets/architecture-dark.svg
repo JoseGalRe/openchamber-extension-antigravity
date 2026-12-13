@@ -108,8 +108,8 @@
   <rect x="20" y="218" width="860" height="38" rx="9" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
   <circle cx="44" cy="237" r="4" fill="#34d399"/>
   <text x="56" y="241" class="sans" font-size="12" fill="#e2e8f0">Only <tspan class="mono" fill="#86efac">agy</tspan> talks to Google</text>
-  <circle cx="304" cy="237" r="4" fill="#60a5fa"/>
-  <text x="316" y="241" class="sans" font-size="12" fill="#e2e8f0">No credentials stored in extension</text>
-  <circle cx="590" cy="237" r="4" fill="#fb923c"/>
-  <text x="602" y="241" class="sans" font-size="12" fill="#e2e8f0">Bundles <tspan class="mono" fill="#fdba74">@josegalre/opencode-plugin-antigravity-acp</tspan></text>
+  <circle cx="242" cy="237" r="4" fill="#60a5fa"/>
+  <text x="254" y="241" class="sans" font-size="12" fill="#e2e8f0">No credentials stored in extension</text>
+  <circle cx="494" cy="237" r="4" fill="#fb923c"/>
+  <text x="506" y="241" class="sans" font-size="12" fill="#e2e8f0">Bundles <tspan class="mono" fill="#fdba74">@josegalre/opencode-plugin-antigravity-acp</tspan></text>
 </svg>
