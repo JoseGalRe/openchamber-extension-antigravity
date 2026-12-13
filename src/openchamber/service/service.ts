@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { basename, isAbsolute } from 'node:path';
 
 import { QUOTA_PROVIDER_PATH, readQuotaProviderRequest } from '@openchamber/sdk';
 import * as z from 'zod/mini';
@@ -105,6 +106,7 @@ const POST_ROUTES: ReadonlySet<string> = new Set([
   '/plugins/install',
   '/plugins/toggle',
   '/plugins/uninstall',
+  '/plugins/validate',
   '/remote-control',
   '/update',
 ]);
@@ -235,9 +237,14 @@ const cleanBodySchema = z
 /**
  * `POST /remote-control`.
  */
-const remoteControlBodySchema = z.object({
-  action: z.enum(['start', 'stop']),
-});
+const remoteControlBodySchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('start'),
+    name: z.exactOptional(operandSchema),
+    session: z.exactOptional(z.boolean()),
+  }),
+  z.strictObject({ action: z.literal('stop') }),
+]);
 
 /**
  * `POST /mcp/toggle` and `POST /plugins/toggle`.
@@ -269,6 +276,14 @@ const namedBodySchema = z.object({
  */
 const installPluginBodySchema = z.object({
   target: operandSchema,
+});
+
+/**
+ * `POST /plugins/validate` checks a single local plugin, never a remote URL or marketplace catalog.
+ */
+const validatePluginBodySchema = z.strictObject({
+  target: operandSchema.check(z.refine((target) =>
+    isAbsolute(target) && !/^[/\\]{2}/u.test(target) && basename(target).toLowerCase() !== 'marketplace.json')),
 });
 
 /**
@@ -691,15 +706,24 @@ async function isHandledPostRoute(
     }
 
     case '/plugins/uninstall': {
-      await postWithBody(request, response, namedBodySchema, 'Plugin name is required.', async (body) =>
-        answerOf(await jobs.run(`plugin:${body.name}`, client.uninstallPlugin, body.name)));
+      await postWithBody(request, response, namedBodySchema, 'Plugin name is required.', async (body) => {
+        return answerOf(await jobs.run(`plugin:${body.name}`, client.uninstallPlugin, body.name));
+      });
+
+      return true;
+    }
+
+    case '/plugins/validate': {
+      await postWithBody(request, response, validatePluginBodySchema, 'Enter an absolute local plugin path.', async (body) => {
+        return { body: await client.validatePlugin(body.target), status: 200 };
+      });
 
       return true;
     }
 
     case '/remote-control': {
-      await postWithBody(request, response, remoteControlBodySchema, 'Action must be start or stop.', async (body) => {
-        return answerOf(await jobs.run('remote-control', client.setRemoteControl, body.action));
+      await postWithBody(request, response, remoteControlBodySchema, 'Invalid daemon action or options.', async (body) => {
+        return answerOf(await jobs.run('remote-control', client.setRemoteControl, body));
       });
 
       return true;

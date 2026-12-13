@@ -217,7 +217,7 @@ describe('createAntigravityApi', () => {
     await expect(api.compactConversations({})).resolves.toMatchObject({ ok: true });
     await expect(api.cleanConversations({ olderThan: '30d' })).resolves.toMatchObject({ ok: true });
     await expect(api.getRemoteControl()).resolves.toEqual({ ok: true, value: REMOTE_CONTROL });
-    await expect(api.setRemoteControl('start')).resolves.toMatchObject({ ok: true });
+    await expect(api.setRemoteControl({ action: 'start', session: true })).resolves.toMatchObject({ ok: true });
     await expect(api.listModels()).resolves.toEqual({ ok: true, value: [{ id: 'g', name: 'Gemini' }] });
     await expect(api.listMcpServers()).resolves.toEqual({ ok: true, value: [{ detail: 'stdio', enabled: true, name: 'fs' }] });
     await expect(api.toggleMcpServer('fs', false)).resolves.toMatchObject({ ok: true });
@@ -230,6 +230,19 @@ describe('createAntigravityApi', () => {
     await expect(api.importPlugins('claude')).resolves.toMatchObject({ ok: true });
     await expect(api.getDiagnostics()).resolves.toMatchObject({ ok: true });
     await expect(api.runUpdate()).resolves.toMatchObject({ ok: true });
+
+    serviceRequest.mockResolvedValueOnce(okResponse({ message: 'Missing manifest', ok: false }));
+
+    await expect(api.validatePlugin('/work/plugin')).resolves.toEqual({
+      ok: true,
+      value: { message: 'Missing manifest', ok: false },
+    });
+
+    expect(serviceRequest).toHaveBeenLastCalledWith({
+      body: JSON.stringify({ target: '/work/plugin' }),
+      method: 'POST',
+      path: '/plugins/validate',
+    });
   });
 });
 

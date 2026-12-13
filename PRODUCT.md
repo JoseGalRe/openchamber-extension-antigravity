@@ -33,9 +33,9 @@ See [access, privacy and branding](docs/terms.md) for the rationale and limits o
 ## Capabilities and Constraints
 
 - **v1 Panel scope (all included):**
-  - **Account:** sign-in status (`agy login --status`), interactive `--no-browser` sign-in flow (show URL to open/copy, paste authorization code into `agy` stdin without logging or storing it), sign-out (`agy logout`), detailed quota windows (`agy usage --json`), and G1 credits (`/credits` with `remaining_credits` and `upgrade_uri`), and the Remote Control daemon (`agy remote-control status|start|stop`; stop asks first; no daemon logs).
+  - **Account:** sign-in status (`agy login --status`), interactive `--no-browser` sign-in flow (show URL to open/copy, paste authorization code into `agy` stdin without logging or storing it), sign-out (`agy logout`), detailed quota windows (`agy usage --json`), and G1 credits (`/credits` with `remaining_credits` and `upgrade_uri`), and the Remote Control daemon (`agy remote-control status|start|stop`; optional instance name and OS session scope on start; stop asks first; no daemon logs).
   - **Maintenance:** saved conversations (`agy conversations list --sort size|age`), clean and compact with a dry-run preview, and pre-compact backups (restore, delete).
-  - **Tools:** `agy` MCP servers (`agy mcp list|enable|disable|remove|add`), `agy` plugins (`agy plugin list --json|enable|disable|install|uninstall|import`), and available models (`agy models`).
+  - **Tools:** `agy` MCP servers (`agy mcp list|enable|disable|remove|add`), `agy` plugins (`agy plugin list --json|enable|disable|install|uninstall|import`), strict local plugin checks (`agy plugin validate --strict --json`), and available models (`agy models`).
   - **Diagnostics:** resolved `agy` binary path and build/version health, `agy update`, `agy changelog`, and OpenCode plugin status (bundled version and duplicate-install detection).
 - **Surfaces:** Panel (narrow rail from 280 px, wide rail, full page, mobile drawer/page) + Work Status section in OpenChamber + existing Usage card (`POST /quota`).
 - **Hard boundaries:**

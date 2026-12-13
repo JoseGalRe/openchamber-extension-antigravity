@@ -28,6 +28,40 @@ generation and subagents, keeps automatic compaction local and uses the agent's 
 compaction. A scheduler can submit a message indistinguishable from a user's. Do not target this provider from
 scheduled jobs or other automated loops. See the [plugin's rules](https://github.com/JoseGalRe/opencode-plugin-antigravity-acp/blob/main/docs/terms.md).
 
+## How can I prefer editor tools?
+
+Section 6 and the [FAQ](https://antigravity.google/docs/faq/) permit supported prompt extensions and
+[MCP servers](https://antigravity.google/docs/mcp/). Neither prescribes a tool order. Our reading is that an
+advisory preference is compatible with that model: `agy` still plans, selects the tool and interprets the result.
+It is not a Google endorsement of a particular tool or plugin. Do not retry a refusal through a different tool.
+
+For a current conversation, try this as part of your own request:
+
+> Prefer suitable editor tools when offered. For large local documents, reuse an index or index once and
+> search for relevant excerpts. Use private forms for secrets, rendered previews for visual choices and the
+> editor's question form for decisions. Choose the tools yourself and respect denials.
+
+- **Discovery.** The bridge offers the tools OpenCode provides for that session, subject to exclusions. A direct
+  tool appears as `mcp_opencode_<tool>` (sometimes with a session hash). Code Mode's `execute` has a separate
+  catalog. Tools hidden by session policy or absent when the server starts may not appear. Try a new conversation
+  after enabling a tool. The plugin does not forward OpenCode's system prompt, including tool-use instructions.
+- **Context Mode.** When offered directly, `ctx_index` and `ctx_search` can index an authorized local document
+  and retrieve excerpts by source. Reuse the source ID. Keep secrets and unrelated conversation history out of the
+  index. This does not change `agy`'s context limit or compaction. The index belongs to Context Mode.
+- **Private input and rendering.** When available, `openchamber_secret` collects values in a private form; use
+  placeholders in the request, never literal credentials in chat or tool arguments. Use `openchamber_render` for
+  previews or richer choices. A waiting MCP call can time out after three minutes. Do not assume that a timeout
+  means an action did not run.
+- **Questions.** From ACP plugin 0.14.0, `agy`'s own `ask_question` can open OpenCode's `question` form through
+  ACP elicitation without the MCP timeout. Older bundles lack this adapter. For a simple visual choice, ask for
+  labeled previews without `awaitAnswer`, then a separate `ask_question` with those labels. This lets the render
+  call finish before the decision. The plugin expires parked turns after an hour. The default bridge keeps file,
+  terminal and web operations native. OpenCode checks bridged calls under its own permissions.
+
+Check **Diagnostics** for the bundled version and global overrides. A new default prompt in the plugin source
+only takes effect after installing a release containing it and starting a new ACP session. An existing session
+keeps its original note. `toolsPrompt: false` disables it; a custom string replaces it.
+
 ## Who authenticates?
 
 The [manual CLI flow](https://antigravity.google/docs/install/?tab=cli) has the user open a URL from `agy` and

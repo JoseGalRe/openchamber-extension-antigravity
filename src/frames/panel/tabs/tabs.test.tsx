@@ -61,6 +61,7 @@ function makeFailingApi(): AntigravityApi {
     togglePlugin: vi.fn<AntigravityApi['togglePlugin']>(() => fail('toggle plugin failed')),
     undoCompact: vi.fn<AntigravityApi['undoCompact']>(() => fail('undo failed')),
     uninstallPlugin: vi.fn<AntigravityApi['uninstallPlugin']>(() => fail('uninstall failed')),
+    validatePlugin: vi.fn<AntigravityApi['validatePlugin']>(() => fail('Enter an absolute local plugin path.')),
   };
 }
 
@@ -681,7 +682,7 @@ describe('AccountTab Remote Control', () => {
     getByRole(getByRole(root, 'alert'), 'button', 'Stop daemon').click();
     await flush();
 
-    expect(api.setRemoteControl).toHaveBeenCalledWith('stop');
+    expect(api.setRemoteControl).toHaveBeenCalledWith({ action: 'stop' });
     expect(getByRole(root, 'status', 'Done: Remote Control daemon stopped.')).toBeTruthy();
     expect(queryAllByRole(root, 'alert')).toHaveLength(0);
     expect(onRefreshRemoteControl).toHaveBeenCalledTimes(1);
@@ -706,12 +707,14 @@ describe('AccountTab Remote Control', () => {
       }),
     );
 
-    expect(root.textContent).not.toContain('Instance');
+    expect(root.textContent).not.toContain(ACTIVE_DAEMON.instanceName);
+    expect(getByLabelText(root, 'Instance name (optional)').value).toBe('');
     expect(queryAllByRole(root, 'button', 'Open in Antigravity')).toHaveLength(0);
 
     getByRole(root, 'button', 'Start daemon').click();
     await flush();
-    expect(api.setRemoteControl).toHaveBeenCalledWith('start');
+
+    expect(api.setRemoteControl).toHaveBeenCalledWith({ action: 'start' });
     expect(getByRole(root, 'alert', 'Error: rc set failed')).toBeTruthy();
     expect(onRefreshRemoteControl).not.toHaveBeenCalled();
 
@@ -720,13 +723,20 @@ describe('AccountTab Remote Control', () => {
       value: { message: 'agy could not reach the user bus.', ok: false },
     });
 
+    await typeInto(getByLabelText(root, 'Instance name (optional)'), '  My laptop  ');
+    getByRole(root, 'switch', 'Stop at OS logout instead of starting at boot').click();
+    await flush();
+
     getByRole(root, 'button', 'Start daemon').click();
     await flush();
+
+    expect(api.setRemoteControl).toHaveBeenLastCalledWith({ action: 'start', name: 'My laptop', session: true });
     expect(getByRole(root, 'alert', 'Error: agy could not reach the user bus.')).toBeTruthy();
     expect(onRefreshRemoteControl).toHaveBeenCalledTimes(1);
 
     setRemoteControl({ error: 'rc down', status: 'error' });
     await flush();
+
     expect(root.textContent).toContain('Remote Control unavailable');
     expect(root.textContent).toContain('rc down');
 
@@ -1103,6 +1113,88 @@ describe('MaintenanceTab previews and backups', () => {
 });
 
 describe('ToolsTab', () => {
+  it('checks a local plugin separately from installation and drops findings when the path changes', async () => {
+    const api = makeFailingApi();
+    const onRefresh = vi.fn<() => Promise<void>>(() => Promise.resolve());
+
+    const { dispose, root } = mountView(() => (
+      <ToolsTab api={api} mcpServers={ready([])} models={ready([])} onRefresh={onRefresh} plugins={ready([])} />
+    ));
+
+    getByRole(root, 'button', 'Check plugin').click();
+    await flush();
+
+    expect(getByRole(root, 'button', 'Validate').hasAttribute('disabled')).toBe(true);
+    await typeInto(getByLabelText(root, 'Local plugin path'), 'demo');
+
+    getByRole(root, 'button', 'Validate').click();
+    await flush();
+
+    expect(getByRole(root, 'alert', 'Error: Enter an absolute local plugin path.')).toBeTruthy();
+
+    await typeInto(getByLabelText(root, 'Local plugin path'), ' /work/my plugin.zip ');
+    expect(queryAllByRole(root, 'alert')).toHaveLength(0);
+
+    vi.mocked(api.validatePlugin).mockResolvedValueOnce({ ok: true, value: { message: 'Missing version', ok: false } });
+    getByRole(root, 'button', 'Validate').click();
+    await flush();
+
+    expect(api.validatePlugin).toHaveBeenLastCalledWith('/work/my plugin.zip');
+    expect(getByRole(root, 'alert', 'Error: Missing version')).toBeTruthy();
+
+    vi.mocked(api.validatePlugin).mockReturnValueOnce(done('Strict validation passed.'));
+    getByRole(root, 'button', 'Validate').click();
+    await flush();
+
+    expect(getByRole(root, 'status', 'Done: Strict validation passed.')).toBeTruthy();
+    expect(api.installPlugin).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    const pending = deferred<ServiceResult<CommandActionResult>>();
+
+    vi.mocked(api.validatePlugin).mockReturnValueOnce(pending.promise);
+    getByRole(root, 'button', 'Validate').click();
+    await flush();
+
+    expect(getByLabelText(root, 'Local plugin path').disabled).toBe(true);
+    dispose();
+
+    pending.resolve({ ok: true, value: { message: 'Late', ok: true } });
+    await flush();
+
+    expect(root.textContent).toBe('');
+  });
+
+  it.each(['Remove fs', 'Uninstall demo'])('does not refresh a closed tab after %s completes', async (label) => {
+    const api = makeFailingApi();
+    const onRefresh = vi.fn<() => Promise<void>>(() => Promise.resolve());
+    const pending = deferred<ServiceResult<CommandActionResult>>();
+
+    vi.mocked(api.removeMcpServer).mockReturnValueOnce(pending.promise);
+    vi.mocked(api.uninstallPlugin).mockReturnValueOnce(pending.promise);
+
+    const { dispose, root } = mountView(() => (
+      <ToolsTab
+        api={api}
+        mcpServers={ready([{ detail: '', enabled: true, name: 'fs' }])}
+        models={ready([])}
+        onRefresh={onRefresh}
+        plugins={ready([{ enabled: true, name: 'demo' }])}
+      />
+    ));
+
+    getByRole(root, 'button', label).click();
+    await flush();
+
+    getByRole(getByRole(root, 'alert'), 'button', label.split(' ', 1)[0]).click();
+    dispose();
+
+    pending.resolve({ ok: true, value: { message: 'Late', ok: true } });
+    await flush();
+
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
   it('keeps the MCP form and the plugin target when the action fails', async () => {
     const api = makeFailingApi();
     const onRefresh = vi.fn<() => Promise<void>>(() => Promise.resolve());
@@ -1141,11 +1233,19 @@ describe('ToolsTab', () => {
     vi.mocked(api.addMcpServer).mockResolvedValueOnce({ ok: true, value: { message: 'agy refused', ok: false } });
     getByRole(view.root, 'button', 'Save server').click();
     await flush();
+
     expect(getByRole(view.root, 'alert', 'Error: agy refused')).toBeTruthy();
     expect(getByLabelText(view.root, 'Server name').value).toBe('remote');
 
     await chooseOption(view.root, 'Transport', 'stdio command');
-    expect(getByLabelText(view.root, 'Arguments (optional)')).toBeTruthy();
+    await typeInto(getByLabelText(view.root, 'Command'), 'local-server');
+    await typeInto(getByLabelText(view.root, 'Arguments (optional)'), ' '.repeat(3));
+
+    getByRole(view.root, 'button', 'Save server').click();
+    await flush();
+
+    expect(api.addMcpServer).toHaveBeenLastCalledWith({ name: 'remote', target: 'local-server', type: 'stdio' });
+
     getByRole(view.root, 'button', 'Close').click();
     await flush();
 

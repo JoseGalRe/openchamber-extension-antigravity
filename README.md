@@ -38,12 +38,19 @@ If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode
 the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin's default options; to set any of them
 (`command`, `idleTimeout`, `excludeTools`, `models`…), list the npm package with options in your global config instead.
 
+To try [Context Mode and other editor tools](docs/terms.md#how-can-i-prefer-editor-tools), ask in an interactive
+Antigravity conversation: “Use Context Mode to index `docs/verified-facts.md` once, then search that source for
+the service timeout and the quota read. Quote only the relevant lines.” Check the tool calls in OpenChamber.
+
 ## The panel
 
-- **Account:** sign in or out, check quota and credits, and start or stop Remote Control.
-- **Tools:** manage MCP servers and `agy` plugins, and inspect the models `agy` lists for your account.
+- **Account:** sign in or out, check quota and credits, and start or stop Remote Control. Before starting, you can
+  name the instance and limit it to the current OS login instead of starting at boot.
+- **Tools:** manage MCP servers and `agy` plugins, and inspect the models `agy` lists for your account. **Check plugin**
+  runs strict validation on an absolute directory, `plugin.json` or ZIP path on the CLI host. Warnings fail the
+  check. This checks loader compatibility, not the safety of a plugin's code, and does not install it.
 - **Maintenance:** preview cleanup or compaction and manage pre-compact backups.
-- **Diagnostics:** check the CLI path and version, view release notes, update `agy`, and check for a global plugin
+- **Diagnostics:** check the CLI path and version, expand the full latest release notes, update `agy`, and check for a global plugin
   that takes precedence over the bundled one.
 
 ### What happens when you sign in

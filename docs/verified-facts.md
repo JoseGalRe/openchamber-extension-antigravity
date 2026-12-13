@@ -22,6 +22,15 @@ Recheck a fact before relying on it after an upgrade, and add what you verify he
   a pending job, the login steps after 12, the account read after 15.
 - A failed card (`ok: false`) keeps OpenChamber's last sample; `configured: false` shows the card as not configured.
 
+## OpenChamber 2.10.0 and Context Mode 2.2.14 (2026-12-12)
+
+The installed web host's `build/server/lib/agent-tool/runtime.js` registers `openchamber_secret` and
+`openchamber_render` with `codeMode: false` when enabled. These are direct tools, not entries to call inside
+`execute`. `ctx_doctor` reported an in-process OpenCode plugin here; `ctx_index` and `ctx_search` indexed and
+queried a local document. Given these names as direct functions, the ACP plugin's `bridgeableTools` kept them,
+`question` and `execute`, and dropped native file, command and web duplicates. This checks the filter with a
+synthetic offer, not which tools a particular Antigravity session receives or chooses.
+
 ## `agy`
 
 ### 1.5.30 (2026-12-12)
@@ -35,8 +44,8 @@ two buckets. `agy changelog` starts with `1.5.30:` followed by `· ` bullets.
 
 The bundled service started with only `PATH=/usr/bin:/bin`, `HOME` and the two OpenChamber service variables.
 With the real CLI, `POST /quota` returned four windows, `GET /remote-control` recognized the daemon status and
-`GET /diagnostics` returned version `1.5.30` and ten notes. The parser caps notes at ten, so Diagnostics omits
-later entries such as the saved ACP permission fix. Read the full release notes for security changes.
+`GET /diagnostics` returned version `1.5.30` and 33 release notes, including the saved ACP permission fix
+hidden by the previous ten-note cap. Diagnostics keeps all bullets up to the next version heading.
 
 **Reported upstream, not reproduced locally.** The [1.5.30 commit](https://github.com/google-antigravity/antigravity-cli/commit/c41a9ac00a3e6f59dac39b694747df65e415c404)
 changes only `CHANGELOG.md`. The following fixes run in `agy` itself:
@@ -55,15 +64,23 @@ changes only `CHANGELOG.md`. The following fixes run in `agy` itself:
   fixes need no extra service environment variables. The duplicate plugin name fix names headless `/plugin` commands;
   it does not establish how native `agy plugin` handles two marketplaces.
 
-**Potential panel additions, not implemented.** Verified with the respective subcommand's `--help`:
+**Panel commands and limits.**
 
-- `agy plugin validate [target] --strict --json` checks manifests and files without installation. Strict mode also
-  fails on warnings. Start with local directories or ZIPs: remote targets can cause downloads. Check success and
-  failure JSON before defining a panel result.
-- `agy remote-control start --session` registers a daemon for the OS login session rather than at boot. `--name`
-  sets the instance name. Neither flag is currently sent. OS logout is different from signing out of Antigravity.
-- `agy mcp add` supports repeated `--env` and `--header` arguments. They can carry secrets in process arguments;
-  the panel currently exposes neither.
+- Checked `agy plugin validate <target> --strict --json` with temporary local directories and a ZIP. A valid
+  manifest without a logo returned 0 with a `note`; an invalid manifest or missing version returned 1 with
+  `error` or `warning` findings. Both exit codes carry JSON on stdout (`findings[]` with `file`, `severity`,
+  `message`); stderr can carry a separate error summary. The panel accepts absolute local paths, not URLs or
+  marketplace catalogs, to check one plugin without installing it. The built service's `POST /plugins/validate`
+  reproduced the error, warning and note-only outcomes against the real CLI.
+- `agy remote-control start --help` describes `--session` as scoped to OS login instead of starting at boot,
+  and `--name` as setting the instance name. OS logout is different from signing out of Antigravity. Checked the
+  argument combinations in tests, without registering a real daemon.
+- `agy mcp add --help` and the [MCP reference](https://antigravity.google/docs/mcp/) document repeated `--env`
+  and `--header` with literal values. Neither establishes that `agy` resolves variable references at runtime.
+  Do not expand secrets into command arguments or assume that a shell expression is a supported reference.
+- The [CLI reference](https://antigravity.google/docs/cli/reference/) lists `agy agents` (alias `agent`) for
+  discovering custom agents. This is distinct from selecting an agent. The service does not run either command;
+  no output schema has been verified.
 
 ### Earlier builds
 

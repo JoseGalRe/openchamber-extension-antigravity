@@ -1,7 +1,7 @@
 import { createSignal, onCleanup, Show } from 'solid-js';
 
 import { httpsUrlOf } from '../../service-client/service-client.ts';
-import { Badge, Button, Card, ConfirmRow, FieldRow, Outcome, ResourceView, Section } from '../../ui/ui.tsx';
+import { Badge, Button, Card, ConfirmRow, FieldRow, Outcome, ResourceView, Section, TextField, Toggle } from '../../ui/ui.tsx';
 
 import type { CommandActionResult } from '../../../agy/commands/commands.types.ts';
 import type { ServiceResult } from '../../service-client/service-client.types.ts';
@@ -20,6 +20,8 @@ import type { JSX } from '@solidjs/web';
 export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Element {
   const [isBusy, setBusy] = createSignal(false);
   const [isConfirmingStop, setConfirmingStop] = createSignal(false);
+  const [instanceName, setInstanceName] = createSignal('');
+  const [isSessionOnly, setSessionOnly] = createSignal(false);
   const [feedback, setFeedback] = createSignal<ActionFeedback | null>(null);
 
   let isDisposed = false;
@@ -68,13 +70,38 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
               </div>
             </Show>
 
+            <Show when={!rc().active}>
+              <TextField
+                disabled={isBusy()}
+                label="Instance name (optional)"
+                onChange={setInstanceName}
+                placeholder="Use agy default"
+                value={instanceName()}
+              />
+
+              <Toggle
+                checked={isSessionOnly()}
+                disabled={isBusy()}
+                label="Stop at OS logout instead of starting at boot"
+                onChange={setSessionOnly}
+              />
+            </Show>
+
             <div class="row-start">
               <Show
                 fallback={(
                   <Button
                     disabled={isBusy()}
                     label="Start daemon"
-                    onClick={() => void runAction(props.api.setRemoteControl('start'))}
+                    onClick={() => {
+                      const name = instanceName().trim();
+
+                      void runAction(props.api.setRemoteControl({
+                        action: 'start',
+                        ...(name && { name }),
+                        ...(isSessionOnly() && { session: true }),
+                      }));
+                    }}
                     size="sm"
                     variant="default"
                   />
@@ -107,7 +134,7 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
                 confirmLabel="Stop daemon"
                 message="Stop the Remote Control daemon? This instance is unregistered until you start it again."
                 onCancel={() => setConfirmingStop(false)}
-                onConfirm={() => void runAction(props.api.setRemoteControl('stop'))}
+                onConfirm={() => void runAction(props.api.setRemoteControl({ action: 'stop' }))}
               />
             </Show>
 

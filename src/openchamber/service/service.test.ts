@@ -167,6 +167,7 @@ function mockClient(): AgyClient {
     togglePlugin: vi.fn<AgyClient['togglePlugin']>(() => Promise.resolve(okAction)),
     undoCompactConversations: vi.fn<AgyClient['undoCompactConversations']>(() => Promise.resolve(okAction)),
     uninstallPlugin: vi.fn<AgyClient['uninstallPlugin']>(() => Promise.resolve(okAction)),
+    validatePlugin: vi.fn<AgyClient['validatePlugin']>(() => Promise.resolve(okAction)),
   };
 }
 
@@ -416,12 +417,15 @@ describe('createService', () => {
       ['/conversations/clean', { dryRun: true, keepRecent: 0 }],
       ['/conversations/clean', { ids: ['db54e69c-0942-43fa-9977-b774cec29ad1'] }],
       ['/remote-control', { action: 'start' }],
+      ['/remote-control', { action: 'start', name: '  Work laptop  ', session: true }],
+      ['/remote-control', { action: 'stop' }],
       ['/mcp/add', { name: 'fs', target: 'npx', type: 'stdio' }],
       ['/mcp/add', { args: ['-y', '@modelcontextprotocol/server-filesystem'], name: 'fs', target: 'npx', type: 'stdio' }],
       ['/mcp/toggle', { enabled: true, name: 'fs' }],
       ['/mcp/remove', { name: 'fs' }],
       ['/plugins/toggle', { enabled: false, name: 'demo' }],
       ['/plugins/install', { target: 'demo' }],
+      ['/plugins/validate', { target: '/work/my plugin.zip' }],
       ['/plugins/uninstall', { name: 'demo' }],
       ['/plugins/import', { source: 'claude' }],
       ['/update', {}],
@@ -433,6 +437,9 @@ describe('createService', () => {
       expect(response.status).toBe(200);
     }
 
+    expect(client.setRemoteControl).toHaveBeenCalledWith({ action: 'start', name: 'Work laptop', session: true });
+    expect(client.validatePlugin).toHaveBeenCalledExactlyOnceWith('/work/my plugin.zip');
+
     const invalidPosts = [
       '/login/code',
       '/conversations/compact',
@@ -443,6 +450,7 @@ describe('createService', () => {
       '/mcp/remove',
       '/plugins/toggle',
       '/plugins/install',
+      '/plugins/validate',
       '/plugins/uninstall',
       '/plugins/import',
     ];
@@ -485,6 +493,16 @@ describe('createService', () => {
       ['/mcp/toggle', { enabled: true, name: '-fs' }],
       ['/mcp/remove', { name: '--all' }],
       ['/plugins/install', { target: '--force' }],
+      ['/plugins/validate', { target: '--force' }],
+      ['/plugins/validate', { target: 'https://example.com/plugin.zip' }],
+      ['/plugins/validate', { target: '//example.com/share/plugin.zip' }],
+      ['/plugins/validate', { target: '/work/marketplace.json' }],
+      ['/plugins/validate', { target: 'relative/path' }],
+      ['/remote-control', { action: 'start', name: '--help' }],
+      ['/remote-control', { action: 'start', name: 'a\nb' }],
+      ['/remote-control', { action: 'start', session: 'yes' }],
+      ['/remote-control', { action: 'stop', name: 'host' }],
+      ['/remote-control', { action: 'stop', session: true }],
       ['/plugins/uninstall', { name: '-x' }],
       ['/plugins/toggle', { enabled: true, name: 'a\tb' }],
     ];

@@ -11,6 +11,7 @@ import type {
   McpServerItem,
   ModelItem,
   PluginItem,
+  RemoteControlAction,
   RemoteControlStatus,
 } from '../../agy/commands/commands.types.ts';
 import type { HostClient } from '@openchamber/sdk';
@@ -361,16 +362,16 @@ export type AntigravityApi = {
   /**
    * Starts or stops the Remote Control daemon.
    *
-   * @param action Start or stop.
+   * @param input Start options or a stop request.
    *
    * @example
    * ```ts
-   * await api.setRemoteControl('start');
+   * await api.setRemoteControl({ action: 'start', session: true });
    * ```
    *
    * @returns Action result.
    */
-  readonly setRemoteControl: (action: 'start' | 'stop') => Promise<ServiceResult<CommandActionResult>>;
+  readonly setRemoteControl: (input: RemoteControlAction) => Promise<ServiceResult<CommandActionResult>>;
   /**
    * Starts `--no-browser` sign-in.
    *
@@ -449,4 +450,17 @@ export type AntigravityApi = {
    * @returns Action result.
    */
   readonly uninstallPlugin: (name: string) => Promise<ServiceResult<CommandActionResult>>;
+  /**
+   * Checks a local plugin without installing it.
+   *
+   * @param target Absolute plugin directory, manifest or ZIP path on the service host.
+   *
+   * @example
+   * ```ts
+   * await api.validatePlugin('/work/plugin');
+   * ```
+   *
+   * @returns Strict validation outcome with the CLI's findings.
+   */
+  readonly validatePlugin: (target: string) => Promise<ServiceResult<CommandActionResult>>;
 };

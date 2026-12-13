@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 
 import {
   Badge,
@@ -19,32 +19,10 @@ import type { ActionFeedback } from '../../ui/ui.types.ts';
 import type { ToolsActionResult, ToolsTabProps } from '../panel.types.ts';
 import type { JSX } from '@solidjs/web';
 
-function argumentsOf(text: string): string[] {
-  const args: string[] = [];
-
-  for (const part of text.split(/\s+/u)) {
-    if (part) {
-      args.push(part);
-    }
-  }
-
-  return args;
-}
-
 function modelsMatching(models: readonly ModelItem[], query: string): readonly ModelItem[] {
-  if (!query) {
-    return models;
-  }
-
-  const matching: ModelItem[] = [];
-
-  for (const model of models) {
-    if (model.id.toLowerCase().includes(query) || model.name.toLowerCase().includes(query)) {
-      matching.push(model);
-    }
-  }
-
-  return matching;
+  return query
+    ? models.filter((model) => model.id.toLowerCase().includes(query) || model.name.toLowerCase().includes(query))
+    : models;
 }
 
 /**
@@ -65,10 +43,33 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
   const [removingMcp, setRemovingMcp] = createSignal<null | string>(null);
 
   const [pluginTarget, setPluginTarget] = createSignal('');
+  const [isCheckingPlugin, setCheckingPlugin] = createSignal(false);
+  const [pluginPath, setPluginPath] = createSignal('');
+  const [validation, setValidation] = createSignal<ActionFeedback | null>(null);
   const [uninstallingPlugin, setUninstallingPlugin] = createSignal<null | string>(null);
   const [modelQuery, setModelQuery] = createSignal('');
 
   const filteredModels = createMemo(() => modelsMatching(props.models.value ?? [], modelQuery().trim().toLowerCase()));
+
+  let isDisposed = false;
+
+  onCleanup(() => {
+    isDisposed = true;
+  });
+
+  async function validatePlugin(): Promise<void> {
+    setBusy(true);
+    setValidation(null);
+
+    const result = await props.api.validatePlugin(pluginPath().trim());
+
+    if (isDisposed) {
+      return;
+    }
+
+    setBusy(false);
+    setValidation(result.ok ? { ok: result.value.ok, text: result.value.message } : { ok: false, text: result.message });
+  }
 
   /**
    * Runs one mutating call, shows its outcome, and reloads the tab after it.
@@ -86,6 +87,10 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
     setFeedback(null);
 
     const result = await action(...args);
+
+    if (isDisposed) {
+      return false;
+    }
 
     setBusy(false);
 
@@ -111,13 +116,13 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
       return;
     }
 
-    const args = mcpType() === 'stdio' ? argumentsOf(mcpArgs()) : [];
+    const args = mcpType() === 'stdio' ? mcpArgs().match(/\S+/gu) ?? [] : [];
     const type = mcpType();
 
     const isAdded = await didActionSucceed(props.api.addMcpServer, { ...(args.length > 0 && { args }), name, target, type });
 
     // A failed add keeps the form as typed, so the user can correct it.
-    if (!isAdded) {
+    if (!isAdded || isDisposed) {
       return;
     }
 
@@ -129,7 +134,10 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
 
   async function handleRemoveMcp(name: string): Promise<void> {
     await didActionSucceed(props.api.removeMcpServer, name);
-    setRemovingMcp(null);
+
+    if (!isDisposed) {
+      setRemovingMcp(null);
+    }
   }
 
   async function handleInstallPlugin(): Promise<void> {
@@ -141,18 +149,19 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
       return;
     }
 
-    if (await didActionSucceed(props.api.installPlugin, target)) {
+    const isInstalled = await didActionSucceed(props.api.installPlugin, target);
+
+    if (isInstalled && !isDisposed) {
       setPluginTarget('');
     }
   }
 
-  async function handleImportPlugins(source: 'claude' | 'gemini'): Promise<void> {
-    await didActionSucceed(props.api.importPlugins, source);
-  }
-
   async function handleUninstallPlugin(name: string): Promise<void> {
     await didActionSucceed(props.api.uninstallPlugin, name);
-    setUninstallingPlugin(null);
+
+    if (!isDisposed) {
+      setUninstallingPlugin(null);
+    }
   }
 
   return (
@@ -278,7 +287,48 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
         </ResourceView>
       </Section>
 
-      <Section title="Plugins">
+      <Section
+        action={(
+          <Button
+            disabled={isBusy()}
+            label={isCheckingPlugin() ? 'Close check' : 'Check plugin'}
+            onClick={() => setCheckingPlugin(!isCheckingPlugin())}
+            size="sm"
+            variant="outline"
+          />
+        )}
+        title="Plugins">
+        <Show when={isCheckingPlugin()}>
+          <Card class="plugin-check">
+            <TextField
+              disabled={isBusy()}
+              label="Local plugin path"
+              onChange={(path) => {
+                setPluginPath(path);
+                setValidation(null);
+              }}
+              placeholder="/path/to/plugin.zip"
+              value={pluginPath()}
+            />
+
+            <span class="muted">
+              Enter an absolute folder, plugin.json or ZIP path on the CLI host. Warnings fail the check. Nothing is installed.
+            </span>
+
+            <div class="row-start">
+              <Button
+                disabled={isBusy() || !pluginPath().trim()}
+                label="Validate"
+                onClick={() => void validatePlugin()}
+                size="sm"
+                variant="default"
+              />
+            </div>
+
+            <Outcome feedback={validation()} />
+          </Card>
+        </Show>
+
         <Card>
           <div class="install-row label-hidden">
             <TextField
@@ -302,7 +352,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
             <Button
               disabled={isBusy()}
               label="Import from Claude"
-              onClick={() => void handleImportPlugins('claude')}
+              onClick={() => void didActionSucceed(props.api.importPlugins, 'claude')}
               size="sm"
               variant="outline"
             />
@@ -310,7 +360,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
             <Button
               disabled={isBusy()}
               label="Import from Gemini"
-              onClick={() => void handleImportPlugins('gemini')}
+              onClick={() => void didActionSucceed(props.api.importPlugins, 'gemini')}
               size="sm"
               variant="outline"
             />

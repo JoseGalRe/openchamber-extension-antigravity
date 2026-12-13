@@ -551,8 +551,8 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     runUpdate: () => {
       return act('/update', {});
     },
-    setRemoteControl: (action) => {
-      return act('/remote-control', { action });
+    setRemoteControl: (input) => {
+      return act('/remote-control', input);
     },
     startLogin: () => {
       return post('/login/start', {}, loginStateSchema);
@@ -571,6 +571,9 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     },
     uninstallPlugin: (name) => {
       return act('/plugins/uninstall', { name });
+    },
+    validatePlugin: (target) => {
+      return post('/plugins/validate', { target }, actionResultSchema);
     },
   };
 }

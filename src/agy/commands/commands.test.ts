@@ -421,8 +421,7 @@ describe('parsers', () => {
     const parsed = parseChangelogOutput(output);
 
     expect(parsed.version).toBe('1.5.29');
-    expect(parsed.notes).toHaveLength(10);
-    expect(parsed.notes[0]).toBe('Change 1');
+    expect(parsed.notes).toEqual(bullets.map((bullet) => bullet.slice(2)));
 
     expect(parseChangelogOutput('1.5.28:\n- Only dash\n')).toEqual({ notes: ['Only dash'], version: '1.5.28' });
     expect(parseChangelogOutput('no version here')).toEqual({ notes: [], version: null });
@@ -724,17 +723,76 @@ describe('createAgyClient', () => {
     await expect(client.getRemoteControl(true)).resolves.toMatchObject({ active: true });
 
     runArgs.mockResolvedValueOnce({ kind: 'failed', message: 'EACCES' });
-    await expect(client.setRemoteControl('start')).resolves.toEqual({ message: 'agy could not start: EACCES', ok: false });
+
+    await expect(client.setRemoteControl({ action: 'start' })).resolves.toEqual({
+      message: 'agy could not start: EACCES',
+      ok: false,
+    });
+
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['remote-control', 'start'], 12_000);
 
     runArgs.mockResolvedValueOnce({ kind: 'timeout' });
     await expect(client.getRemoteControl()).resolves.toMatchObject({ active: false, rawStatus: 'unavailable' });
 
     runArgs.mockResolvedValueOnce(exited('', 2));
 
-    await expect(client.setRemoteControl('stop')).resolves.toEqual({
+    await expect(client.setRemoteControl({ action: 'stop' })).resolves.toEqual({
       message: 'agy remote-control stop failed (exit code 2).',
       ok: false,
     });
+
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['remote-control', 'stop'], 12_000);
+
+    await client.setRemoteControl({ action: 'start', name: 'My machine', session: true });
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['remote-control', 'start', '--session', '--name', 'My machine'], 12_000);
+  });
+
+  it('keeps strict plugin findings even when the CLI exits with a failure', async () => {
+    const { client, runArgs } = makeClient();
+    const target = '/work/my plugin.zip';
+
+    const note = { file: 'plugin.json', message: 'no logo', severity: 'note' };
+
+    const warning = { file: 'plugin.json', message: 'no version', severity: 'warning' };
+
+    runArgs.mockResolvedValueOnce(exited(JSON.stringify({ findings: [note] })));
+
+    await expect(client.validatePlugin(target)).resolves.toEqual({
+      message: 'Strict validation passed.\nnote: plugin.json — no logo',
+      ok: true,
+    });
+
+    expect(runArgs).toHaveBeenCalledExactlyOnceWith(BINARY, ['plugin', 'validate', target, '--strict', '--json'], 12_000);
+
+    runArgs.mockResolvedValueOnce(exited(JSON.stringify({ findings: [warning, note] }), 1));
+
+    await expect(client.validatePlugin(target)).resolves.toEqual({
+      message: 'Strict validation failed.\nwarning: plugin.json — no version\nnote: plugin.json — no logo',
+      ok: false,
+    });
+
+    runArgs.mockResolvedValueOnce(exited(JSON.stringify({ findings: [warning] })));
+    await expect(client.validatePlugin(target)).resolves.toMatchObject({ ok: false });
+  });
+
+  it('fails closed when plugin validation cannot produce a report', async () => {
+    const missing = makeClient({ locate: () => Promise.resolve(null) });
+    const { client, runArgs } = makeClient();
+    const target = '/work/plugin';
+
+    await expect(missing.client.validatePlugin(target)).resolves.toMatchObject({ ok: false });
+
+    runArgs.mockResolvedValueOnce({ kind: 'timeout' });
+    await expect(client.validatePlugin(target)).resolves.toEqual({ message: 'agy plugin validate timed out.', ok: false });
+
+    runArgs.mockResolvedValueOnce(exited('{}'));
+    await expect(client.validatePlugin(target)).resolves.toMatchObject({ ok: false });
+
+    runArgs.mockResolvedValueOnce(exited('not a report'));
+    await expect(client.validatePlugin(target)).resolves.toEqual({ message: 'agy returned no plugin report.', ok: false });
+
+    runArgs.mockResolvedValueOnce({ code: 1, kind: 'exited', stderr: 'Unknown command\nUsage', stdout: '' });
+    await expect(client.validatePlugin(target)).resolves.toEqual({ message: 'Unknown command', ok: false });
   });
 
   it('previews clean and compact, and answers why when agy gives no preview', async () => {

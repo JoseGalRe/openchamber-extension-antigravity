@@ -197,6 +197,17 @@ const pluginEntrySchema = z.object({
 const pluginsListSchema = z.array(pluginEntrySchema);
 
 /**
+ * A single local plugin report from `agy plugin validate --strict --json`, including on exit 1.
+ */
+const validationSchema = z.object({
+  findings: z.array(z.object({
+    file: z.string(),
+    message: z.string(),
+    severity: z.enum(['error', 'warning', 'note']),
+  })),
+});
+
+/**
  * Whether a run exited with code 0.
  *
  * @param run How the run ended.
@@ -665,11 +676,11 @@ export function parsePluginsJson(stdout: string): readonly PluginItem[] {
 }
 
 /**
- * Parses `agy changelog` output to extract the installed `agy` version and its top release notes.
+ * Parses `agy changelog` output to extract the first version and all its release notes.
  *
  * @param stdout Standard output from `agy changelog`.
  *
- * @returns Latest version and up to 10 release note bullets.
+ * @returns Latest version and its release note bullets.
  */
 export function parseChangelogOutput(stdout: string): ChangelogInfo {
   let version: null | string = null;
@@ -694,7 +705,7 @@ export function parseChangelogOutput(stdout: string): ChangelogInfo {
       continue;
     }
 
-    if (version !== null && (line.startsWith('· ') || line.startsWith('- ')) && notes.length < 10) {
+    if (version !== null && (line.startsWith('· ') || line.startsWith('- '))) {
       notes.push(line.slice(2).trim());
     }
   }
@@ -796,6 +807,42 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
       // A read during the action may still have seen the old state, even if the action failed.
       invalidate();
     }
+  }
+
+  async function validatePlugin(target: string): Promise<CommandActionResult> {
+    const binary = await options.locate();
+
+    if (!binary) {
+      return { message: MISSING_AGY_MESSAGE, ok: false };
+    }
+
+    const run = await options.runArgs(binary, ['plugin', 'validate', target, '--strict', '--json'], COMMAND_TIMEOUT_MS);
+
+    if (run.kind !== 'exited') {
+      return summarizeRun(run, 'plugin validate');
+    }
+
+    let report: unknown;
+
+    try {
+      report = JSON.parse(run.stdout);
+    } catch {
+      return { message: firstNonEmptyLine(run.stderr) || 'agy returned no plugin report.', ok: false };
+    }
+
+    const parsed = validationSchema.safeParse(report);
+
+    if (!parsed.success) {
+      return { message: 'Unrecognized plugin validation report.', ok: false };
+    }
+
+    const { findings } = parsed.data;
+
+    const ok = run.code === 0 && findings.every((finding) => finding.severity === 'note');
+    const summary = ok ? 'Strict validation passed.' : 'Strict validation failed.';
+    const lines = findings.map(({ file, message, severity }) => `${severity}: ${file} — ${message}`);
+
+    return { message: [summary, ...lines].join('\n'), ok };
   }
 
   async function readPreview(args: readonly string[], action: string): Promise<SwrLoad<ConversationsPreviewResult>> {
@@ -1103,8 +1150,20 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     runUpdate: () => {
       return runAction(invalidateBuild, ['update'], [], UPDATE_TIMEOUT_MS);
     },
-    setRemoteControl: (action) => {
-      return runAction(remoteControlCache.invalidate, ['remote-control', action]);
+    setRemoteControl: (input) => {
+      const args: string[] = [];
+
+      if (input.action === 'start') {
+        if (input.session) {
+          args.push('--session');
+        }
+
+        if (input.name) {
+          args.push('--name', input.name);
+        }
+      }
+
+      return runAction(remoteControlCache.invalidate, ['remote-control', input.action], args);
     },
     startLogin,
     submitLoginCode,
@@ -1125,5 +1184,6 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     uninstallPlugin: (name) => {
       return runAction(pluginsCache.invalidate, ['plugin', 'uninstall'], [name]);
     },
+    validatePlugin,
   };
 }

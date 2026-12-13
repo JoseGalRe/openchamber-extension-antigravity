@@ -181,7 +181,13 @@ html[data-surface="page"] #root {
   gap: 8px;
 }
 
+.plugin-check .outcome {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .changelog-list {
+  overflow-wrap: anywhere;
   margin: 0;
   padding-left: 16px;
   display: grid;

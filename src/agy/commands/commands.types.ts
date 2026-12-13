@@ -226,6 +226,31 @@ export type CompactConversationsOptions = {
 };
 
 /**
+ * Remote Control job. Only registration accepts a name or login scope.
+ */
+export type RemoteControlAction =
+  | {
+    /**
+     * Register and start the daemon.
+     */
+    readonly action: 'start';
+    /**
+     * Optional instance name shown in Antigravity.
+     */
+    readonly name?: string;
+    /**
+     * Stop at OS logout instead of starting at boot.
+     */
+    readonly session?: boolean;
+  }
+  | {
+    /**
+     * Unregister the daemon.
+     */
+    readonly action: 'stop';
+  };
+
+/**
  * Remote Control daemon status parsed from `agy remote-control status`.
  */
 export type RemoteControlStatus = {
@@ -775,16 +800,16 @@ export type AgyClient = {
   /**
    * Starts or stops the Remote Control daemon.
    *
-   * @param action Whether to `start` or `stop` the daemon.
+   * @param input Start options or a stop request.
    *
    * @example
    * ```ts
-   * await client.setRemoteControl('start');
+   * await client.setRemoteControl({ action: 'start', session: true });
    * ```
    *
    * @returns Outcome of `agy remote-control <action>`.
    */
-  readonly setRemoteControl: (action: 'start' | 'stop') => Promise<CommandActionResult>;
+  readonly setRemoteControl: (input: RemoteControlAction) => Promise<CommandActionResult>;
   /**
    * Starts an interactive `agy login --no-browser` session and waits for the sign-in URL.
    *
@@ -863,6 +888,19 @@ export type AgyClient = {
    * @returns Outcome of `agy plugin uninstall`.
    */
   readonly uninstallPlugin: (name: string) => Promise<CommandActionResult>;
+  /**
+   * Checks a local plugin without installing it. Warnings fail strict validation.
+   *
+   * @param target Absolute plugin directory, manifest or ZIP path on the service host.
+   *
+   * @example
+   * ```ts
+   * await client.validatePlugin('/work/plugin');
+   * ```
+   *
+   * @returns Strict validation outcome with the CLI's findings.
+   */
+  readonly validatePlugin: (target: string) => Promise<CommandActionResult>;
 };
 
 /**
