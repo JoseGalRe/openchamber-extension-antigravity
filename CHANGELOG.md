@@ -1,5 +1,23 @@
 # openchamber-antigravity
 
+## 0.11.0
+
+### Minor Changes
+
+- **Tools:** use **Check plugin** to validate a local directory, `plugin.json` or ZIP with `agy` before installing
+  it. The check reports errors and warnings without installing the plugin.
+- **Account:** give a Remote Control instance a name and choose whether to run it only for the current OS login.
+- **Diagnostics:** expand all the release notes returned by `agy`, including entries beyond the first ten.
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.15.0. In new conversations, `agy` is encouraged to prefer
+  suitable editor tools. With `agy` 1.5.29 or later, its questions can appear in OpenCode's form. For simple visual
+  choices, the preview can finish before the question, giving you more than three minutes to decide.
+
+### Patch Changes
+
+- Quota, models and Remote Control refresh when you sign in or out, so you do not see the previous account's data.
+- The Usage card explains when `agy` reports quota information but no metered windows for the account.
+- The panel rejects links containing credentials or hidden control characters.
+
 ## 0.10.1
 
 ### Patch Changes
