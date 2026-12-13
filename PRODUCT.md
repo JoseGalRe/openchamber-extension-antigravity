@@ -18,9 +18,14 @@ Provide a complete, trustworthy local management UI for Google Antigravity insid
 
 `agy` is the only source of truth. Unlike built-in or third-party integrations that read OAuth credentials from disk or call private Google endpoints directly, this extension acts strictly as a local frontend over the official `agy` CLI binary installed by the user.
 
+The panel replaces the terminal steps of `agy login --no-browser`, particularly on mobile or remote hosts. The user
+opens the CLI's URL and returns the one-time code to the waiting process. Only `agy` handles the token exchange.
+OpenCode exposes the agent through its provider interface, but `agy` owns the conversation and tool decisions.
+See [access, privacy and branding](docs/terms.md) for the rationale and limits of this design.
+
 ## Operating Context
 
-- Runs as an OpenChamber extension ZIP (`contributes.opencodePlugin`, `contributes.panel`, `contributes.status`, `contributes.service`, `contributes.quota`, `contributes.providerLogos`).
+- Runs as an OpenChamber extension ZIP (`contributes.opencodePlugin`, `contributes.panel`, `contributes.statusSection`, `contributes.service`, `contributes.quota`, `contributes.providerLogos`).
 - Frames run inside OpenChamber sandboxed iframes (classic IIFE bundles built with Solid 2 and `@openchamber/sdk/ui`) and talk only to the extension's loopback Node service (`127.0.0.1:$OPENCHAMBER_SERVICE_PORT` with Bearer token).
 - The local service inherits only `PATH`, `HOME`, temp, and locale from the host, resolves `agy` from `PATH` or `~/.local/bin`, and executes `agy` subcommands (preferring native subcommands over `--print` slash commands, and guarding `--print` slash commands behind `/help`).
 - Ships alongside sibling OpenChamber extensions (`openchamber-extension-kiro`, `openchamber-extension-chester`, `openchamber-extension-azure-devops`) and shares their operational patterns and host theme integration.
@@ -37,6 +42,8 @@ Provide a complete, trustworthy local management UI for Google Antigravity insid
   - Never read `agy`/Antigravity credentials from disk or call Google endpoints directly.
   - Never run `agy --print` with a slash command not listed by `/help`; prefer native subcommands wherever available.
   - Never store or log authorization codes, tokens, prompts, or answers.
+  - After a sign-in ends or the panel signs out, discard cached account, quota, model and Remote Control readings.
+    Results still in flight belong to the old session. Keep CLI capability checks scoped to the executable build.
   - Every destructive or session-changing action (`logout`, `conversations clean`, `mcp remove`, `plugin uninstall`, etc.) requires inline confirmation (`ConfirmRow`), never modal dialogs.
   - UI copy is English-only (matching Kiro and OpenChamber).
   - Node built-ins only (`node:*`) in the service; 100% test coverage threshold via `pnpm ready` (`vp check --no-fmt && pnpm run eslint:check && pnpm run cspell:check && pnpm run zip && vp test --coverage`).
@@ -50,6 +57,7 @@ Provide a complete, trustworthy local management UI for Google Antigravity insid
 ## Evidence on Hand
 
 - Existing working service and Usage card: `src/agy/cli/`, `src/agy/usage/`, `src/openchamber/service/`, `src/openchamber/usage-card/`.
+- [CLI checks and release-specific behavior](docs/verified-facts.md), including potential additions beyond the current panel.
 - Verified `agy` CLI subcommands and flags (`login --status`, `login --no-browser`, `logout`, `usage --json`, `models`, `mcp`, `plugin`, `conversations`, `remote-control`, `update`, `changelog`, `/help`, `/credits`).
 - Reference extension implementation in `../openchamber-extension-kiro` (Solid 2 panel, Work Status section, `@openchamber/sdk/ui` kit, layout primitives, scheduler, and confirmation flows).
 - Icon asset at `assets/icon.svg`.

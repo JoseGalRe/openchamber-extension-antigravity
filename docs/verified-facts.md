@@ -24,6 +24,49 @@ Recheck a fact before relying on it after an upgrade, and add what you verify he
 
 ## `agy`
 
+### 1.5.30 (2026-12-12)
+
+**Checked locally.** `agy --version` prints `1.5.30`. `--help` still lists the 1.5.29 subcommands below.
+`agy login --help` describes `--no-browser` as printing the sign-in URL and taking a pasted code, and `--status`
+as checking sign-in with exit 0 or 1. See [who authenticates](terms.md#who-authenticates) for the panel's role.
+`agy usage --help` lists `--json` as shorthand for `--output-format json`. On a metered account the JSON had
+`status: "SUCCESS"`, `command.name: "usage"`, an empty conversation ID and zero total tokens. Both groups had
+two buckets. `agy changelog` starts with `1.5.30:` followed by `· ` bullets.
+
+The bundled service started with only `PATH=/usr/bin:/bin`, `HOME` and the two OpenChamber service variables.
+With the real CLI, `POST /quota` returned four windows, `GET /remote-control` recognized the daemon status and
+`GET /diagnostics` returned version `1.5.30` and ten notes. The parser caps notes at ten, so Diagnostics omits
+later entries such as the saved ACP permission fix. Read the full release notes for security changes.
+
+**Reported upstream, not reproduced locally.** The [1.5.30 commit](https://github.com/google-antigravity/antigravity-cli/commit/c41a9ac00a3e6f59dac39b694747df65e415c404)
+changes only `CHANGELOG.md`. The following fixes run in `agy` itself:
+
+- ACP now honors saved `allow`, `deny` and `ask` rules. MCP browser policy enforcement and shell permission
+  checks also changed. Keep the CLI's decisions separate from OpenCode's own checks on bridged tools.
+- Remote Control drops a previous account's tunnel on account changes. The daemon now marks conversations in use
+  so cleanup can recognize them. `conversations compact` and `--undo` roll back database and write-ahead log moves
+  if removing the source shared-memory file fails. Keep previews and explicit IDs; do not manipulate these files.
+- `usage` and headless `/usage` now print **text** for informational groups without meters. This does not specify a
+  new JSON shape. The card can explain groups with `buckets: []` but still requires Gemini windows to report usage.
+  A shared-pool account's actual JSON has not been verified.
+- The context percentages in `/context` and custom status lines use the auto-compaction ceiling. Raw context size,
+  ACP token counts and subscription quota are distinct. The release does not describe an ACP usage schema change.
+- The CLI's live catalog for Cloud accounts, Python fallback for eligible managed plugins and MCP authentication
+  fixes need no extra service environment variables. The duplicate plugin name fix names headless `/plugin` commands;
+  it does not establish how native `agy plugin` handles two marketplaces.
+
+**Potential panel additions, not implemented.** Verified with the respective subcommand's `--help`:
+
+- `agy plugin validate [target] --strict --json` checks manifests and files without installation. Strict mode also
+  fails on warnings. Start with local directories or ZIPs: remote targets can cause downloads. Check success and
+  failure JSON before defining a panel result.
+- `agy remote-control start --session` registers a daemon for the OS login session rather than at boot. `--name`
+  sets the instance name. Neither flag is currently sent. OS logout is different from signing out of Antigravity.
+- `agy mcp add` supports repeated `--env` and `--header` arguments. They can carry secrets in process arguments;
+  the panel currently exposes neither.
+
+### Earlier builds
+
 Checked on 1.5.17 (2026-11-25) unless a fact names a later version.
 
 - `agy --print /<command> --output-format json` answers `{ conversation_id: "", status: "SUCCESS", usage, command:

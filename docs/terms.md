@@ -1,0 +1,77 @@
+# Antigravity access through OpenChamber
+
+Reviewed 2026-12-12 against the [Antigravity additional terms](https://antigravity.google/terms/), the
+[FAQ](https://antigravity.google/docs/faq/) and the extension's default configuration. This is our interpretation
+for an individual subscription, not approval from Google. For Gemini for business or Google Cloud, check the
+agreement accepted by your administrator. The [Google terms](https://policies.google.com/terms) also apply to
+personal use.
+
+## Who runs the agent?
+
+Section 6 permits running the unmodified Antigravity agent through supported interfaces. Examples include
+third-party UIs over ACP, calling the agent as a tool or subagent, headless CLI use, MCP and supported prompt
+extensions. The same section prohibits using Antigravity credentials or entitlements directly outside its
+runtime, modifying or bypassing the runtime, turning it into a raw model proxy for an external agent loop or
+inference service, and sharing, pooling or reselling individual access.
+
+OpenCode calls the integration a provider. The important distinction is what happens after a message arrives:
+
+1. The published [plugin](https://github.com/JoseGalRe/opencode-plugin-antigravity-acp#how-it-works) sends the new
+   user input to a session in `agy acp`. The CLI owns the conversation and decides what to do next.
+2. `agy` can use its own tools or request an OpenCode tool through MCP. OpenCode applies its permissions to that
+   tool. Its result goes back to the same waiting ACP turn, not into a new model prompt.
+3. The plugin uses the prompt extension only when the agent advertises it. It does not replace the agent's
+   instructions with OpenCode's system prompt or replay OpenCode's history as instructions.
+
+The plugin limits subscription use more narrowly than §6: interactive turns only. It refuses background
+generation and subagents, keeps automatic compaction local and uses the agent's own `/compact` on manual
+compaction. A scheduler can submit a message indistinguishable from a user's. Do not target this provider from
+scheduled jobs or other automated loops. See the [plugin's rules](https://github.com/JoseGalRe/opencode-plugin-antigravity-acp/blob/main/docs/terms.md).
+
+## Who authenticates?
+
+The [manual CLI flow](https://antigravity.google/docs/install/?tab=cli) has the user open a URL from `agy` and
+paste Google's answer back into the terminal. The panel provides those same input and output controls, including
+when OpenChamber runs on a remote machine:
+
+- The service starts `agy login --no-browser`. The CLI prints the authorization URL. The browser handles Google
+  sign-in; the extension never asks for a Google password.
+- The panel sends the one-time authorization code through the host's service channel to `POST /login/code`.
+  The service validates it, writes it to that process's stdin and temporarily keeps it in memory to remove it
+  from any failure message, including URL-encoded echoes. It clears that reference when the process finishes.
+  The extension neither logs nor persists the code.
+- Only `agy` redeems the code and manages access and refresh tokens. The service checks `agy login --status`
+  and calls `agy logout` on request. Neither the extension nor the plugin reads token files or calls Google's
+  private endpoints. The local service's bearer token belongs to OpenChamber and is removed from `agy`'s environment.
+
+We interpret the panel as a terminal interface because it relays the code to the process that requested it.
+Google documents the CLI flow but does not explicitly approve this particular relay. Signing in directly with
+`agy login` on the host avoids passing the code through the panel.
+
+## Quota, models and data
+
+The service uses the [CLI's scripting interface](https://antigravity.google/docs/cli/reference/) for quota and
+management. Listing a model or showing its quota does not select it. The bundled plugin defaults to Gemini.
+A [November forum reply](https://discuss.ai.google.dev/t/197131/3) limited general ACP clients to Gemini, while
+the [current ACP guide](https://antigravity.google/docs/ide/extensions/acp/) says every client receives the
+models available to the account. Catalog visibility alone does not settle permission. Section 8 applies the
+selected third-party model's own terms. A separate global plugin configured with `models: "all"` changes the
+default and takes precedence over the bundled copy.
+
+Local management does not mean offline inference. `agy` communicates with Google. Sections 3–5 describe
+interaction data, telemetry, retention and user responsibility for agent actions. Only connect tools and
+workspaces the agent may access. These statements describe this extension, not other providers installed on
+the same host.
+
+## Enforcement and branding
+
+Google distinguishes [delegating a task from using a model gateway](https://discuss.ai.google.dev/t/208315).
+On [2026-12-08](https://discuss.ai.google.dev/t/210892/2), support confirmed the permitted interfaces in response
+to a suspension report about a different OpenCode plugin. It did not identify the trigger or approve that plugin.
+Section 6 says a violation may suspend Antigravity access, with an appeal path, without affecting the broader
+Google account. There is no guarantee against a suspension.
+
+Permission to integrate does not grant permission to present a community extension as a Google product. The
+README identifies the project as independent. Check [Google's product compatibility guidance](https://partnermarketinghub.withgoogle.com/brands/google/use-cases/product-co-branding/)
+and [icon guidance](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/)
+separately: identifying the connected service and using its mark as the extension's own identity are different uses.
