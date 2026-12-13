@@ -22,8 +22,8 @@ importers:
         specifier: 0.2.2
         version: 0.2.2(bfce60174506145420187a55d4b9ee48)
       '@josegalre/opencode-plugin-antigravity-acp':
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.15.0
+        version: 0.15.0
       '@openchamber/sdk':
         specifier: 2.9.0
         version: 2.9.0
@@ -579,8 +579,8 @@ packages:
       globals:
         optional: true
 
-  '@josegalre/opencode-plugin-antigravity-acp@0.13.1':
-    resolution: {integrity: sha512-yZMoogpmdCDeeoxztjIr1QEackZ/TbiomxACRklgn0eSHBC1RizKlGm9yQWE9/jwFBpHUmsV8cmZzzt5wkM0rQ==}
+  '@josegalre/opencode-plugin-antigravity-acp@0.15.0':
+    resolution: {integrity: sha512-xE0E5QANNdT6zSCw/iqWqi32N1zEdPz+FUYupSoz+mxcqEIgmLYGu6lRYq4DVeKpaNDTicMgeZZgojuAArvyBg==}
     engines: {node: '>=26.13.1', pnpm: '>=12.16.1'}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -3407,7 +3407,7 @@ snapshots:
       eslint-plugin-zod: 5.4.0(eslint@10.16.0)(oxlint@1.96.0(vite-plus@1.9.0(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(typescript@6.0.3)(yaml@2.9.1)))(zod@4.6.7)
       globals: 17.15.0
 
-  '@josegalre/opencode-plugin-antigravity-acp@0.13.1':
+  '@josegalre/opencode-plugin-antigravity-acp@0.15.0':
     dependencies:
       node: runtime:26.15.0
 
