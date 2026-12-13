@@ -106,6 +106,17 @@ describe('usageCard', () => {
     expect(usageCard({ groups: GROUPS.toReversed(), ok: true })).toEqual(usageCard({ groups: GROUPS, ok: true }));
   });
 
+  it('explains an informational quota without inventing percentages for a shared pool', () => {
+    const card = usageCard({ groups: [{ buckets: [], name: 'Shared pool' }], ok: true });
+
+    expect(card).toMatchObject({
+      configured: true,
+      error: expect.stringContaining('no metered windows'),
+      ok: false,
+      usage: null,
+    });
+  });
+
   it('keeps the other groups’ windows within OpenChamber’s limit', () => {
     const others: UsageGroup[] = Array.from({ length: 40 }, (_, index) => ({
       buckets: [

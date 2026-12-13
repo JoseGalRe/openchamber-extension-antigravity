@@ -43,25 +43,17 @@ function toWindow(bucket: UsageBucket, seconds: number): QuotaProviderWindow {
 }
 
 function isGeminiGroup(group: UsageGroup): boolean {
-  for (const bucket of group.buckets) {
-    if (bucket.id.startsWith('gemini-')) {
-      return true;
-    }
-  }
-
-  return false;
+  return group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
 }
 
 function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
   const windows: Record<string, QuotaProviderWindow> = {};
 
   for (const { key, seconds, window } of WINDOWS) {
-    for (const bucket of group.buckets) {
-      if (bucket.window === window) {
-        windows[key] = toWindow(bucket, seconds);
+    const bucket = group.buckets.find((candidate) => candidate.window === window);
 
-        break;
-      }
+    if (bucket) {
+      windows[key] = toWindow(bucket, seconds);
     }
   }
 
@@ -76,13 +68,11 @@ function windowsOf(group: UsageGroup): Record<string, QuotaProviderWindow> {
  *
  * @param windows Map of window labels to quota windows to populate.
  * @param groups All usage groups returned by `/usage`.
- *
- * @returns The updated windows map.
  */
 function otherWindows(
   windows: Record<string, QuotaProviderWindow>,
   groups: readonly UsageGroup[],
-): Record<string, QuotaProviderWindow> {
+): void {
   for (const group of groups) {
     if (isGeminiGroup(group)) {
       continue;
@@ -99,8 +89,6 @@ function otherWindows(
       }
     }
   }
-
-  return windows;
 }
 
 /**
@@ -130,18 +118,12 @@ export function usageCard(reading: UsageReading): QuotaProviderUsageData {
     return failedCard(reading.error, reading.installed);
   }
 
-  let group: undefined | UsageGroup;
-
-  for (const candidate of reading.groups) {
-    if (isGeminiGroup(candidate)) {
-      group = candidate;
-
-      break;
-    }
-  }
+  const group = reading.groups.find((candidate) => isGeminiGroup(candidate));
 
   if (!group) {
-    return failedCard(`agy's /usage has no Gemini group.`);
+    return reading.groups.length > 0 && reading.groups.every((item) => item.buckets.length === 0)
+      ? failedCard('agy reports quota information but no metered windows for this account.')
+      : failedCard(`agy's /usage has no Gemini group.`);
   }
 
   const gemini = windowsOf(group);
