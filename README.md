@@ -14,6 +14,12 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
 > This is an independent community project. It is not affiliated with, endorsed by or sponsored by Google.
 > Antigravity and Gemini are trademarks of Google LLC.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
+  <img src="docs/assets/architecture-dark.svg" width="900" alt="openchamber-extension-antigravity architecture: OpenChamber runs the Antigravity panel, Usage card, local service, and bundled opencode-plugin-antigravity-acp against the local agy CLI; only agy connects over HTTPS to Google Antigravity" />
+</picture>
+
 ## Install
 
 1. Install the [Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) (`agy`) on the machine running
