@@ -16,9 +16,27 @@ runs use `.github/workflows/ci.yml` to run the same `pnpm ready` checks without 
    `pnpm release --dry-run` only checks and prints.
 3. Push `main` and the tag to GitHub: `git push github main v<version>`. `.github/workflows/publish.yml` checks that
    the tag is package.json's version, runs `pnpm ready`, and runs `npm publish` with npm trusted publishing (OIDC,
-   `id-token: write`, provenance), skipping a version npm already has. A second job, the only one with
-   `contents: write`, creates or updates the GitHub release with the same notes (`scripts/release-notes.ts`) and the
+   `id-token: write`, provenance), skipping a version npm already has. The `release` job creates or updates
+   the GitHub release with the same notes (`scripts/release-notes.ts`) and the
    ZIP of that build. Actions are pinned to commit SHAs with the version in a comment; update both together.
+4. After the release is published, `publish.yml` calls `stable.yml`. The `release` and `stable` jobs have
+   `contents: write`. Check that `stable` now has the release version in `package.json` and a verified commit.
+
+## Git installs and updates
+
+OpenChamber tracks `#stable` by the version in its root `package.json`. This branch has independent history and
+contains only the files in the latest stable release ZIP. Its ruleset requires signed commits and blocks deletion
+and force pushes. Never merge `main` into it.
+
+`stable.yml` verifies the release tag and commit signatures, checks the immutable asset's SHA-256, and refuses a
+downgrade. `scripts/stable.ts` sends file changes and deletions to GitHub's `createCommitOnBranch` with the
+checked-out `stable` head as `expectedHeadOid`. GitHub signs the bot's commit. A concurrent change fails the
+update rather than overwriting it.
+
+To retry without republishing, run **Actions → Update stable → Run workflow** on `main`. It reads the latest
+immutable release and makes no commit when the files already match.
+
+## Release artifacts
 
 **Immutable GitHub releases.** `publish.yml` creates a draft with the ZIP attached and publishes it last. A rerun
 can finish a draft or update a published release's title and notes. Once published, the ZIP and tag are immutable.

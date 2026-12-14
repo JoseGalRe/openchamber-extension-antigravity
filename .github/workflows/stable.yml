@@ -1,0 +1,65 @@
+concurrency:
+  cancel-in-progress: false
+  group: stable
+
+jobs:
+  distribute:
+    if: >-
+      github.server_url == 'https://github.com' &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main')
+
+    permissions:
+      contents: write
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: channel
+          persist-credentials: false
+          ref: stable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        name: Distribute the latest immutable release
+        run: |
+          set -euo pipefail
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
+          tag="$(jq -er 'select(.immutable and (.draft or .prerelease | not)) | .tag_name' <<< "$release")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "Skipping $GITHUB_REF_NAME: the latest release is $tag."
+            exit 0
+          fi
+          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')"
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$ref" --jq 'select(.verification.verified) | .object.sha')"
+          [[ -n "$commit" && "$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq .commit.verification.verified)" == true ]]
+          if [[ -f channel/package.json ]]; then
+            current="$(jq -er .version channel/package.json)"
+            printf '%s\n' "$current" "${tag#v}" | sort -V -C
+          fi
+          asset="openchamber-extension-antigravity-${tag#v}.zip"
+          digest="$(jq -er --arg name "$asset" '.assets[] | select(.name == $name) | .digest' <<< "$release")"
+          gh release download "$tag" --pattern "$asset" --output release.zip
+          [[ "sha256:$(sha256sum release.zip | cut -d ' ' -f 1)" == "$digest" ]]
+          node scripts/stable.ts "$tag"
+
+    timeout-minutes: 10
+
+name: Update stable
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions: {}

@@ -26,13 +26,21 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
 
 1. Install the [Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) (`agy`) on the machine running
    OpenChamber. We recommend 1.5.30 or later for saved ACP permissions and safer conversation maintenance.
-2. Get the ZIP, `openchamber-extension-antigravity-<version>.zip`, from a release on GitHub, or build it with
-   `pnpm run zip`. It needs OpenChamber 2.7.0 or later. The same files are on npm as
-   `@josegalre/openchamber-extension-antigravity`; OpenChamber installs that copy as a folder.
-3. In **Settings → Extensions**, install the ZIP, its release URL or the folder. Allow its local service and
-   **Add a plugin to OpenCode**.
+2. In OpenChamber 2.7.0 or later, open **Settings → Extensions** and add this Git URL for update notifications:
+
+   ```text
+   https://github.com/JoseGalRe/openchamber-extension-antigravity.git#stable
+   ```
+
+   `stable` contains the unpacked release ZIP. Choose **Check for updates** and **Update** to install a newer
+   version. The `main` branch contains the source and needs a build.
+3. Allow the local service and **Add a plugin to OpenCode**.
 4. Open **Antigravity → Account** and choose **Sign in with Google**, or run `agy login` in a terminal on that machine.
    If `agy` is already signed in, it reuses that session.
+
+For a manual install, use the [release ZIP](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases/latest),
+its URL, a local build (`pnpm run zip`) or the unpacked npm package `@josegalre/openchamber-extension-antigravity`.
+ZIP and folder installs need manual updates.
 
 OpenChamber then lists the plugin in the OpenCode config it manages, and the `antigravity/…` Gemini models show in the
 model picker. For an OpenCode that OpenChamber did not start, use OpenChamber's **Add to global config**, or install

@@ -160,6 +160,14 @@ jobs:
 
     timeout-minutes: 10
 
+  stable:
+    needs: release
+
+    permissions:
+      contents: write
+
+    uses: ./.github/workflows/stable.yml
+
 name: Publish
 
 on:
