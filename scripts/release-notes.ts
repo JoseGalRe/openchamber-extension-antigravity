@@ -5,9 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { assetName, changelogSection } from './release-lib.ts';
 
 /**
- * Prepares a GitHub release the way `pnpm release` prepares a Gitea one: writes the CHANGELOG.md section of
- * package.json's version to the file named by the first argument, and prints the name the ZIP is attached
- * under. `.github/workflows/release.yml` runs it: `node scripts/release-notes.ts notes.md`.
+ * Writes the CHANGELOG.md section for package.json's version to the file named by the first argument and prints
+ * the ZIP's asset name. `.github/workflows/publish.yml` runs it: `node scripts/release-notes.ts notes.md`.
  */
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 

@@ -1,5 +1,5 @@
 /**
- * The part of a Gitea release this script uses, as the Gitea API returns it.
+ * The fields this script reads from the release API.
  */
 export type GiteaRelease = {
   /**
@@ -17,7 +17,7 @@ export type GiteaRelease = {
 };
 
 /**
- * A file attached to a Gitea release.
+ * A file attached to a release.
  */
 export type GiteaReleaseAsset = {
   /**

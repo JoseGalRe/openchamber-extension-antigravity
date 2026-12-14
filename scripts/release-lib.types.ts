@@ -1,5 +1,5 @@
 /**
- * A Gitea repository, as named in a Git remote.
+ * A repository, as named in a Git remote.
  */
 export type Repository = {
   /**
