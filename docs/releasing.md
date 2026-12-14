@@ -42,8 +42,8 @@ immutable release and makes no commit when the files already match.
 can finish a draft or update a published release's title and notes. Once published, the ZIP and tag are immutable.
 If the ZIP is missing or needs replacing, ship a new version.
 
-**npm.** The package is `@josegalre/openchamber-extension-antigravity`: `dist/service/`, `dist/plugin/`,
-`dist/icon.svg`, the README, the LICENSE and package.json with the manifest, the same files as the ZIP. OpenChamber
+**npm.** The package is `@josegalre/openchamber-extension-antigravity`. Like the ZIP and `stable`, it includes the
+build under `dist/`, the README and its images under `docs/assets/`, LICENSE and package.json with the manifest. OpenChamber
 installs from a folder, a ZIP or Git, not from npm, so an npm copy installs as a folder. The first version is published
 by hand; then the package's trusted publisher on npmjs.com names this repository and `publish.yml` and allows
 `npm publish`. `repository.url` must stay the GitHub repository: npm checks it against the provenance. The ZIP leaves

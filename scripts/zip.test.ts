@@ -98,6 +98,16 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(Object.keys(files).filter((file) => /\.ts$|^src\/|node_modules|\.zip$/.test(file))).toEqual([]);
   });
 
+  it('ships the local images referenced by the README for both color schemes', () => {
+    const images = new Set(text('README.md').match(/docs\/assets\/[\w.-]+\.svg/g));
+
+    expect(images.size).toBeGreaterThanOrEqual(2);
+
+    for (const image of images) {
+      expect(text(image)).toBe(readFileSync(image, 'utf8'));
+    }
+  });
+
   it('carries a manifest the SDK parses, with its icon, service and plugin', () => {
     const parsed = parseManifestJson(text('package.json'));
 

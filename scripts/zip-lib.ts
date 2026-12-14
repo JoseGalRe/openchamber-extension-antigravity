@@ -16,7 +16,7 @@ export const ZIP_LIMITS: ZipSize = {
 };
 
 /**
- * Files at the package root that ship next to `dist/`.
+ * Files at the package root that ship next to `dist/` and `docs/assets/`.
  */
 const ROOT_FILES = ['package.json', 'README.md', 'LICENSE'];
 
@@ -26,21 +26,24 @@ const ROOT_FILES = ['package.json', 'README.md', 'LICENSE'];
 const ENTRY_DATE = new Date('2026-01-01T00:00:00Z');
 
 /**
- * The files that go into the ZIP: the root files and everything in `dist/` but older ZIPs.
+ * The files that go into the ZIP: the root files, the README assets and the build, excluding older ZIPs.
  *
  * @param root The package root.
  *
  * @returns Package-relative paths, `/`-separated and sorted.
  */
 export async function packageFiles(root: string): Promise<string[]> {
-  const entries = await readdir(join(root, 'dist'), { recursive: true, withFileTypes: true });
+  const [dist, assets] = await Promise.all([
+    readdir(join(root, 'dist'), { recursive: true, withFileTypes: true }),
+    readdir(join(root, 'docs', 'assets'), { recursive: true, withFileTypes: true }),
+  ]);
 
-  const dist = entries
+  const files = [...dist, ...assets]
     .filter((entry) => entry.isFile())
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
     .filter((file) => !file.endsWith('.zip'));
 
-  return [...ROOT_FILES, ...dist].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
+  return [...ROOT_FILES, ...files].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 /**

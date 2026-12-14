@@ -55,11 +55,14 @@ describe('bundledPluginManifest', () => {
 });
 
 describe('packageFiles and buildZip', () => {
-  it('collects root and dist files while skipping older zips, and builds a deterministic archive', async () => {
+  it('collects the build and README assets while skipping older ZIPs and unrelated docs', async () => {
     const root = await mkdtemp(join(tmpdir(), 'antigravity-zip-lib-'));
 
     try {
       await mkdir(join(root, 'dist', 'service'), { recursive: true });
+      await mkdir(join(root, 'docs', 'assets'), { recursive: true });
+      await writeFile(join(root, 'docs', 'assets', 'diagram.svg'), '<svg/>');
+      await writeFile(join(root, 'docs', 'releasing.md'), 'ignored');
       await writeFile(join(root, 'package.json'), '{"name":"x"}');
       await writeFile(join(root, 'README.md'), '# hi');
       await writeFile(join(root, 'LICENSE'), 'MIT');
@@ -68,11 +71,11 @@ describe('packageFiles and buildZip', () => {
 
       const files = await packageFiles(root);
 
-      expect(files).toEqual(['LICENSE', 'README.md', 'dist/service/index.js', 'package.json']);
+      expect(files).toEqual(['LICENSE', 'README.md', 'dist/service/index.js', 'docs/assets/diagram.svg', 'package.json']);
 
       const built = await buildZip(root, files);
 
-      expect(built.size.files).toBe(4);
+      expect(built.size.files).toBe(5);
       expect(built.size.compressedBytes).toBe(built.bytes.byteLength);
       expect(built.size.uncompressedBytes).toBeGreaterThan(0);
       expect(Object.keys(unzipSync(built.bytes)).toSorted((a, b) => (a < b ? -1 : Number(a > b)))).toEqual(files);
