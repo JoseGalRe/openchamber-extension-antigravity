@@ -1,0 +1,113 @@
+# openchamber-extension-antigravity
+
+[![release](https://img.shields.io/github/v/release/JoseGalRe/openchamber-extension-antigravity?label=release)](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases/latest)
+[![npm](https://img.shields.io/npm/v/@josegalre/openchamber-extension-antigravity?label=npm)](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity)
+[![tests](https://img.shields.io/github/actions/workflow/status/JoseGalRe/openchamber-extension-antigravity/publish.yml?label=tests)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
+[![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
+[![license](https://img.shields.io/github/license/JoseGalRe/openchamber-extension-antigravity)](LICENSE)
+
+Run the official Google Antigravity agent in OpenChamber, manage `agy` from the Antigravity panel, and see your
+quota in Usage and Work Status. The bundled
+[`@josegalre/opencode-plugin-antigravity-acp`](https://www.npmjs.com/package/@josegalre/opencode-plugin-antigravity-acp)
+connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the conversation and provides tools.
+
+> This is an independent community project. It is not affiliated with, endorsed by or sponsored by Google.
+> Antigravity and Gemini are trademarks of Google LLC.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
+    <img src="docs/assets/architecture-dark.svg" width="100%" alt="openchamber-extension-antigravity architecture: OpenChamber runs the Antigravity panel, Usage card, local service, and bundled opencode-plugin-antigravity-acp against the local agy CLI; only agy connects over HTTPS to Google Antigravity" />
+  </picture>
+</p>
+
+## Install
+
+1. Install the [Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) (`agy`) on the machine running
+   OpenChamber. We recommend 1.5.30 or later for saved ACP permissions and safer conversation maintenance.
+2. Get the ZIP, `openchamber-extension-antigravity-<version>.zip`, from a release on GitHub, or build it with
+   `pnpm run zip`. It needs OpenChamber 2.7.0 or later. The same files are on npm as
+   `@josegalre/openchamber-extension-antigravity`; OpenChamber installs that copy as a folder.
+3. In **Settings → Extensions**, install the ZIP, its release URL or the folder. Allow its local service and
+   **Add a plugin to OpenCode**.
+4. Open **Antigravity → Account** and choose **Sign in with Google**, or run `agy login` in a terminal on that machine.
+   If `agy` is already signed in, it reuses that session.
+
+OpenChamber then lists the plugin in the OpenCode config it manages, and the `antigravity/…` Gemini models show in the
+model picker. For an OpenCode that OpenChamber did not start, use OpenChamber's **Add to global config**, or install
+the plugin from npm.
+
+The plugin passes OpenCode's tools to `agy` through a small MCP server that `agy` starts with `node`, so Node.js must
+be on the `PATH` OpenCode runs with; without it `agy` still answers, with no OpenCode tools.
+
+If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode.json` or in
+`~/.config/opencode/plugins/`, OpenCode runs that copy and skips the extension's as a duplicate plugin id: keep one of
+the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin's default options; to set any of them
+(`command`, `idleTimeout`, `excludeTools`, `models`…), list the npm package with options in your global config instead.
+
+To try [Context Mode and other editor tools](docs/terms.md#how-can-i-prefer-editor-tools), ask in an interactive
+Antigravity conversation: “Use Context Mode to index `docs/verified-facts.md` once, then search that source for
+the service timeout and the quota read. Quote only the relevant lines.” Check the tool calls in OpenChamber.
+
+## The panel
+
+- **Account:** sign in or out, check quota and credits, and start or stop Remote Control. Before starting, you can
+  name the instance and limit it to the current OS login instead of starting at boot.
+- **Tools:** manage MCP servers and `agy` plugins, and inspect the models `agy` lists for your account. **Check plugin**
+  runs strict validation on an absolute directory, `plugin.json` or ZIP path on the CLI host. Warnings fail the
+  check. This checks loader compatibility, not the safety of a plugin's code, and does not install it.
+- **Maintenance:** preview cleanup or compaction and manage pre-compact backups.
+- **Diagnostics:** check the CLI path and version, expand the full latest release notes, update `agy`, and check for a global plugin
+  that takes precedence over the bundled one.
+
+### What happens when you sign in
+
+The panel replaces the terminal in `agy login --no-browser`. Open or copy the URL printed by `agy`, sign in with
+Google in your browser, then paste the one-time code into **Authorization code** and choose **Complete sign-in**.
+This also works when your browser and the machine running `agy` are different.
+
+The code passes through OpenChamber to the extension's local service, which writes it to the waiting `agy` process's
+standard input. The extension does not log or persist the code. Only `agy` exchanges it for tokens, saves credentials
+and refreshes them. **Sign out** runs `agy logout` on that machine, affecting other clients of the same CLI account.
+
+## The Usage card
+
+**Settings → Usage** shows an **Antigravity** card with the Gemini models' **5h** and **weekly** windows, as
+**Gemini (5h)** and **Gemini (weekly)**: how much of each is used, and when it resets. When `agy` also reports the
+Claude and GPT models' quota, its **5h** and **weekly** windows join the same card as **Others (5h)** and
+**Others (weekly)**. A window nothing has used yet reads **0%**, with no reset time. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
+phone and the desktop tray.
+
+The service prefers `agy usage --json` when `agy --help` lists it. Otherwise it checks `/help` before running
+`agy --print /usage --output-format json`. The panel and card share a reading for up to one minute, including
+failures. A sign-in ending or a sign-out through the panel clears the service's saved reading. If `agy` returns
+only informational groups with empty buckets, the card reports that there are no metered windows. It cannot
+calculate a percentage from a shared pool without a meter.
+
+## Terms and privacy
+
+Google's [Antigravity terms](https://antigravity.google/terms/) (§6) permit third-party interfaces over ACP and
+supported CLI and MCP integrations. The extension is designed for your own account and interactive requests.
+The agent decides when to call tools. Returning a tool result resumes its turn. Do not use the subscription as a
+raw model API, share it across users or route automated OpenCode jobs through this plugin.
+
+The bundled plugin offers **Gemini only** by default. Seeing Claude or GPT in Tools or a quota window does not
+enable those models. See [how the terms apply, including model selection and sign-in](https://github.com/JoseGalRe/openchamber-extension-antigravity/blob/main/docs/terms.md).
+Google has not certified this extension.
+
+- **Only `agy`.** The service never reads `agy`'s or Antigravity's credential files, never calls a Google endpoint and
+  never changes where `agy` connects. `/usage` spends no tokens and starts no conversation.
+- **No accidental prompts.** `agy` sends a slash command it does not know to the model as a prompt. So the service runs
+  `/usage` only on an `agy` whose `/help` lists it, and stops asking an `agy` that answered either command as a model
+  turn.
+- **The plugin as published.** The ZIP carries the npm package's `dist/index.js` and `dist/tui.js` byte for byte. What the plugin does,
+  and its own boundaries, are in [its README](https://github.com/JoseGalRe/opencode-plugin-antigravity-acp).
+
+## Development
+
+See [AGENTS.md](AGENTS.md). `pnpm ready` checks, builds, zips and tests.
+
+## License
+
+[MIT](LICENSE), like the plugin it carries.
