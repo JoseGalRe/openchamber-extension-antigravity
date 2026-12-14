@@ -1,5 +1,16 @@
 # openchamber-antigravity
 
+## 0.11.1
+
+### Patch Changes
+
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.15.3. In new conversations, the plugin asks `agy` to
+  discover relevant tools through Code Mode and favor specialized editor tools when both options fit.
+- A background command in `agy` no longer holds up results from OpenCode tools for more than 15 seconds.
+  Cancelled turns show the reason and keep their token usage and fork point.
+- The message that triggers automatic compaction reaches `agy` even when OpenCode prepared the summary in advance.
+- GitHub releases now attach the installable ZIP before publication so it is included when the release becomes immutable.
+
 ## 0.11.0
 
 ### Minor Changes
