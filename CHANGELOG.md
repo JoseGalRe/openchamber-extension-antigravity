@@ -1,5 +1,11 @@
 # openchamber-antigravity
 
+## 0.11.2
+
+### Patch Changes
+
+- The ZIP and the `stable` Git branch now include both the light and dark architecture diagrams shown in the README.
+
 ## 0.11.1
 
 ### Patch Changes
