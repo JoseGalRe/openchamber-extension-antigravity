@@ -60,7 +60,8 @@ For a current conversation, try this as part of your own request:
 
 Check **Diagnostics** for the bundled version and global overrides. A new default prompt in the plugin source
 only takes effect after installing a release containing it and starting a new ACP session. An existing session
-keeps its original note. `toolsPrompt: false` disables it; a custom string replaces it.
+keeps its original note. `toolsPromptMode` controls the plugin's note, not `agy`'s own system instructions.
+See [Custom instructions](../README.md#custom-instructions) for the modes and the user's responsibility.
 
 ## Who authenticates?
 

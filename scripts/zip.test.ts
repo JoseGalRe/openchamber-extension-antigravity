@@ -130,7 +130,26 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(service).toMatchObject({ entry: 'dist/service/index.js', provides: ['quota'] });
     expect(text('dist/service/index.js')).toContain('createServer');
     expect(quota?.providers).toEqual([]);
-    expect(opencodePlugin).toBe('dist/plugin');
+
+    expect(opencodePlugin).toMatchObject({
+      entry: 'dist/plugin',
+      options: expect.arrayContaining([
+        expect.objectContaining({ default: 'gemini', id: 'models' }),
+        expect.objectContaining({ default: true, id: 'tools' }),
+        expect.objectContaining({
+          choices: ['default', 'append', 'override', 'off'].map((value) => expect.objectContaining({ value })),
+          default: 'default',
+          id: 'toolsPromptMode',
+          type: 'select',
+        }),
+        expect.objectContaining({
+          description: expect.stringContaining('You alone are responsible'),
+          id: 'toolsPromptText',
+          type: 'string',
+        }),
+      ]),
+    });
+
     expect(providerLogos).toEqual({ antigravity: 'dist/icon.svg' });
   });
 

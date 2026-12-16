@@ -25,15 +25,18 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
 ## Install
 
 1. Install the [Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) (`agy`) on the machine running
-   OpenChamber. We recommend 1.5.30 or later for saved ACP permissions and safer conversation maintenance.
-2. In OpenChamber 2.7.0 or later, open **Settings → Extensions** and add this Git URL for update notifications:
+   OpenChamber. We recommend 1.5.32 or later. See the
+   [Antigravity CLI changelog](https://raw.githubusercontent.com/google-antigravity/antigravity-cli/refs/heads/main/CHANGELOG.md).
+2. In OpenChamber 2.10.2 or later, open **Settings → Extensions** and add this Git URL for update notifications:
 
    ```text
    https://github.com/JoseGalRe/openchamber-extension-antigravity.git#stable
    ```
 
    `stable` contains the unpacked release ZIP. Choose **Check for updates** and **Update** to install a newer
-   version. The `main` branch contains the source and needs a build.
+   version. The `main` branch contains the source and needs a build. For changes to the host app, see the
+   [OpenChamber changelog](https://raw.githubusercontent.com/openchamber/openchamber/refs/heads/main/CHANGELOG.md).
+
 3. Allow the local service and **Add a plugin to OpenCode**.
 4. Open **Antigravity → Account** and choose **Sign in with Google**, or run `agy login` in a terminal on that machine.
    If `agy` is already signed in, it reuses that session.
@@ -51,12 +54,30 @@ be on the `PATH` OpenCode runs with; without it `agy` still answers, with no Ope
 
 If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode.json` or in
 `~/.config/opencode/plugins/`, OpenCode runs that copy and skips the extension's as a duplicate plugin id: keep one of
-the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin's default options; to set any of them
-(`command`, `idleTimeout`, `excludeTools`, `models`…), list the npm package with options in your global config instead.
+the two. OpenChamber's plugin settings expose `models`, `tools`, `toolsPromptMode`, `toolsPromptText`, `autoCompact`,
+`idleTimeout`, `catalogLimit`, `sidebar` and `command`. The defaults keep Gemini only and find `agy` on OpenCode's
+`PATH`. For arrays (`args`, `excludeTools`), configure the npm package in OpenCode instead.
+`command` changes the provider executable only. The panel and quota reader use the CLI on the extension service host.
 
 To try [Context Mode and other editor tools](docs/terms.md#how-can-i-prefer-editor-tools), ask in an interactive
 Antigravity conversation: “Use Context Mode to index `docs/verified-facts.md` once, then search that source for
 the service timeout and the quota read. Quote only the relevant lines.” Check the tool calls in OpenChamber.
+
+### Custom instructions
+
+> [!WARNING]
+> You alone are responsible for your custom instructions and their consequences, including data loss, quota use,
+> violations of applicable terms and account restrictions. The plugin does not review their intent. Never include secrets.
+
+With tool sharing enabled, enter **Custom instructions** first, then choose **OpenCode tool guidance**:
+
+- **Default** uses the plugin's guidance and ignores the text field.
+- **Append** adds your text after the plugin's guidance. **Override** replaces only that guidance, not `agy`'s system
+  instructions. Both require nonblank text and keep the Code Mode catalog.
+- **Off** omits both the guidance and the catalog. Tool sharing stays enabled.
+
+Start a new conversation to apply the change. Check **Diagnostics** for the bundled plugin version:
+the published 0.15.3 plugin predates these two settings and ignores them.
 
 ## The panel
 

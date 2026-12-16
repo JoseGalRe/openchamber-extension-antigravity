@@ -25,8 +25,8 @@ importers:
         specifier: 0.15.3
         version: 0.15.3
       '@openchamber/sdk':
-        specifier: 2.9.0
-        version: 2.9.0
+        specifier: 2.10.2
+        version: 2.10.2
       '@solidjs/vite-plugin':
         specifier: 3.0.1
         version: 3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(vite@8.4.2(@types/node@26.6.11)(yaml@2.9.1))
@@ -612,8 +612,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
 
-  '@openchamber/sdk@2.9.0':
-    resolution: {integrity: sha512-BqyRu5Xt75OGx8sg+ivKv4k68pXcNJUqr6ds6VA1BQYxDWC5JmXrVLMLYZwmXc+Elroee6A34SOh7QNZU/sEzA==}
+  '@openchamber/sdk@2.10.2':
+    resolution: {integrity: sha512-qQV+pcm7irPG0IksdY51EROp6yMtl1lRzF+7A9dqJt6m0r+NGPkJCZ9a8ASmvozD5s7FcYCtrVCZ2wqORjl2CA==}
     hasBin: true
 
   '@ota-meshi/ast-token-store@0.3.0':
@@ -3440,7 +3440,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@openchamber/sdk@2.9.0':
+  '@openchamber/sdk@2.10.2':
     dependencies:
       zod: 4.6.7
 

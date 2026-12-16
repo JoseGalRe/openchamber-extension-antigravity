@@ -61,7 +61,7 @@
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
     "@josegalre/opencode-plugin-antigravity-acp": "0.15.3",
-    "@openchamber/sdk": "2.9.0",
+    "@openchamber/sdk": "2.10.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@stylistic/eslint-plugin": "6.1.0",
@@ -94,7 +94,7 @@
   "openchamber": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.7.0"
+      "openchamber": ">=2.10.2"
     },
     "contributes": {
       "panel": {
@@ -125,7 +125,88 @@
       "quota": {
         "providers": []
       },
-      "opencodePlugin": "dist/plugin",
+      "opencodePlugin": {
+        "entry": "dist/plugin",
+        "options": [
+          {
+            "id": "models",
+            "label": "Models",
+            "type": "select",
+            "default": "gemini",
+            "description": "Other models are subject to their own terms. Use them at your own risk.",
+            "choices": [
+              { "value": "gemini", "label": "Gemini only" },
+              { "value": "all", "label": "All models offered by agy" }
+            ]
+          },
+          {
+            "id": "tools",
+            "label": "Share OpenCode tools with agy",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "toolsPromptMode",
+            "label": "OpenCode tool guidance",
+            "type": "select",
+            "default": "default",
+            "description": "Applies to new conversations with tool sharing enabled. Enter custom instructions before choosing Append or Override. Override replaces only the plugin's guidance.",
+            "choices": [
+              { "value": "default", "label": "Default guidance" },
+              { "value": "append", "label": "Append to default guidance" },
+              { "value": "override", "label": "Override default guidance" },
+              { "value": "off", "label": "Off (no guidance or Code Mode catalog)" }
+            ]
+          },
+          {
+            "id": "toolsPromptText",
+            "label": "Custom instructions",
+            "type": "string",
+            "placeholder": "Prefer pnpm for package management.",
+            "description": "Warning: You alone are responsible for your instructions and their consequences, including data loss, quota use, terms violations and account restrictions. Never include secrets."
+          },
+          {
+            "id": "autoCompact",
+            "label": "Automatic compaction threshold",
+            "type": "string",
+            "placeholder": "80%",
+            "description": "Use a percentage or token count such as 800K. Leave unset for the model default."
+          },
+          {
+            "id": "idleTimeout",
+            "label": "Close idle sessions after",
+            "type": "string",
+            "default": "10m",
+            "description": "Duration with unit, for example 30s, 10m or 1h."
+          },
+          {
+            "id": "catalogLimit",
+            "label": "Code Mode catalog character limit",
+            "type": "number",
+            "default": 4096,
+            "min": 1,
+            "step": 1
+          },
+          {
+            "id": "sidebar",
+            "label": "Quota in the OpenCode terminal sidebar",
+            "type": "select",
+            "default": "session",
+            "choices": [
+              { "value": "session", "label": "Antigravity sessions" },
+              { "value": "always", "label": "Always" },
+              { "value": "off", "label": "Off" }
+            ]
+          },
+          {
+            "id": "command",
+            "label": "Antigravity CLI executable for OpenCode",
+            "type": "string",
+            "default": "agy",
+            "description": "Executable on the OpenCode host. The panel and Usage card use the service's own agy installation."
+          }
+        ]
+      },
       "providerLogos": {
         "antigravity": "dist/icon.svg"
       }
