@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vite-plus/test';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
 import { findAgy, runAgy, runAgyArgs } from '../cli/cli.ts';
 
 import {
@@ -79,6 +80,33 @@ function scripted(answers: Record<string, AgyRun[]>) {
 }
 
 describe('createUsageReader', () => {
+  it('bypasses the cached reading for a manual refresh but shares its in-flight work', async () => {
+    const { asked, read } = scripted({ '/help': [HELP], '/usage': [USAGE, answered('usage', { groups: [] })] });
+
+    await expect(read()).resolves.toEqual({ groups: GROUPS, ok: true });
+
+    const refresh = read(true);
+
+    expect(read(true)).toBe(refresh);
+    await expect(refresh).resolves.toEqual({ groups: [], ok: true });
+    await expect(read()).resolves.toEqual({ groups: [], ok: true });
+    expect(asked).toEqual(['/help', '/usage', '/usage']);
+  });
+
+  it('preserves an unknown share and a measured zero as distinct readings', async () => {
+    const groups = [{
+      buckets: [
+        { id: 'gemini-weekly', window: 'weekly' },
+        { id: 'gemini-5h', remaining_fraction: 0, window: '5h' },
+      ],
+      name: 'Gemini',
+    }];
+
+    const { read } = scripted({ '/help': [HELP], '/usage': [answered('usage', { groups })] });
+
+    await expect(read()).resolves.toEqual({ groups, ok: true });
+  });
+
   it('runs /usage only after /help lists it, and /help once per agy build', async () => {
     const { asked, clock, read } = scripted({ '/help': [HELP], '/usage': [USAGE, USAGE] });
 
@@ -96,7 +124,7 @@ describe('createUsageReader', () => {
     const [first, second] = await Promise.all([read(), read()]);
 
     expect(second).toBe(first);
-    expect(first).toEqual({ error: 'agy could not start: EACCES', installed: true, ok: false });
+    expect(first).toEqual({ error: t('cli.start-failed', { detail: 'EACCES' }), installed: true, ok: false });
 
     clock.now += READING_TTL_MS - 1;
 
@@ -111,11 +139,11 @@ describe('createUsageReader', () => {
   it('never runs /usage on an agy whose /help does not list it', async () => {
     const { asked, clock, read } = scripted({ '/help': [answered('help', { commands: [{ name: 'help' }] })] });
 
-    await expect(read()).resolves.toMatchObject({ error: expect.stringMatching(/no \/usage command/), ok: false });
+    await expect(read()).resolves.toMatchObject({ error: t('quota.no-command'), ok: false });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: expect.stringMatching(/no \/usage command/), ok: false });
+    await expect(read()).resolves.toMatchObject({ error: t('quota.no-command'), ok: false });
     expect(asked).toEqual(['/help']);
   });
 
@@ -156,31 +184,41 @@ describe('createUsageReader', () => {
       ],
     });
 
-    await expect(read()).resolves.toEqual({ error: 'agy failed on /usage: not signed in', installed: true, ok: false });
+    await expect(read()).resolves.toEqual({
+      error: t('quota.command-failed', { detail: 'not signed in', label: '/usage' }),
+      installed: true,
+      ok: false,
+    });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: {"other":1}' });
+    await expect(read()).resolves.toMatchObject({
+      error: t('quota.command-failed', { detail: '{"other":1}', label: '/usage' }),
+    });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: not-json' });
+    await expect(read()).resolves.toMatchObject({ error: t('quota.command-failed', { detail: 'not-json', label: '/usage' }) });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: exit code 2' });
+    await expect(read()).resolves.toMatchObject({ error: t('quota.command-exit', { code: '2', label: '/usage' }) });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: auth expired' });
+    await expect(read()).resolves.toMatchObject({
+      error: t('quota.command-failed', { detail: 'auth expired', label: '/usage' }),
+    });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: 'agy did not answer /usage in time.' });
+    await expect(read()).resolves.toMatchObject({ error: t('quota.timeout', { label: '/usage' }) });
 
     clock.now += READING_TTL_MS;
 
-    await expect(read()).resolves.toMatchObject({ error: 'agy failed on /usage: Segmentation fault' });
+    await expect(read()).resolves.toMatchObject({
+      error: t('quota.command-failed', { detail: 'Segmentation fault', label: '/usage' }),
+    });
 
     clock.now += READING_TTL_MS;
 
@@ -195,7 +233,7 @@ describe('createUsageReader', () => {
     });
 
     await expect(missing.get()).resolves.toMatchObject({
-      error: expect.stringMatching(/not installed/),
+      error: t('quota.not-installed'),
       installed: false,
       ok: false,
     });
@@ -203,7 +241,7 @@ describe('createUsageReader', () => {
     for (const usage of [answered('usage', { groups: 1 }), { code: 0, kind: 'exited', stderr: '', stdout: '[1]' } as const]) {
       const { read } = scripted({ '/help': [HELP], '/usage': [usage] });
 
-      await expect(read()).resolves.toMatchObject({ error: expect.stringMatching(/shape/), ok: false });
+      await expect(read()).resolves.toMatchObject({ error: t('quota.bad-answer', { label: '/usage' }), ok: false });
     }
   });
 
@@ -376,7 +414,7 @@ describe('createUsageReader with native usage', () => {
 
     const { asked, clock, read } = scriptedNative({ '--help': [{ kind: 'timeout' }], '/help': [HELP], '/usage': [USAGE] });
 
-    await expect(read()).resolves.toEqual({ error: 'agy did not answer --help in time.', installed: true, ok: false });
+    await expect(read()).resolves.toEqual({ error: t('quota.timeout', { label: '--help' }), installed: true, ok: false });
     expect(asked).toEqual(['--help']);
 
     clock.now += READING_TTL_MS - 1;
@@ -399,7 +437,7 @@ describe('createUsageReader with native usage', () => {
       'usage --json': [USAGE],
     });
 
-    await expect(read()).resolves.toEqual({ error: 'agy could not start: EACCES', installed: true, ok: false });
+    await expect(read()).resolves.toEqual({ error: t('cli.start-failed', { detail: 'EACCES' }), installed: true, ok: false });
 
     clock.now += READING_TTL_MS;
 
@@ -417,7 +455,7 @@ describe('createUsageReader with native usage', () => {
       });
 
       await expect(read()).resolves.toEqual({
-        error: 'agy did not run usage --json as a command. The next read uses /usage.',
+        error: t('quota.native-turn'),
         installed: true,
         ok: false,
       });
@@ -444,16 +482,18 @@ describe('createUsageReader with native usage', () => {
       ],
     });
 
-    await expect(read()).resolves.toEqual({ error: 'agy did not answer usage --json in time.', installed: true, ok: false });
-
-    clock.now += READING_TTL_MS;
-
-    await expect(read()).resolves.toMatchObject({ error: 'agy failed on usage --json: not signed in' });
+    await expect(read()).resolves.toEqual({ error: t('quota.timeout', { label: 'usage --json' }), installed: true, ok: false });
 
     clock.now += READING_TTL_MS;
 
     await expect(read()).resolves.toMatchObject({
-      error: 'agy answered usage --json in a shape this extension does not know.',
+      error: t('quota.command-failed', { detail: 'not signed in', label: 'usage --json' }),
+    });
+
+    clock.now += READING_TTL_MS;
+
+    await expect(read()).resolves.toMatchObject({
+      error: t('quota.bad-answer', { label: 'usage --json' }),
     });
 
     clock.now += READING_TTL_MS;

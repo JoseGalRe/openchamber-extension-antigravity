@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
+
 import {
   agyEnvironment,
   findAgy,
@@ -347,32 +349,36 @@ describe.skipIf(process.platform === 'win32')('runAgyArgs and startAgyLogin', ()
     const failed = await badCode.submitCode('  4/wrong code  ');
 
     // agy echoed the code, as typed and URL-encoded: the message keeps the rest and scrubs both.
-    expect(failed).toEqual({ message: 'Sign-in failed: Invalid authorization code: [code] ([code], [code])', state: 'failed' });
+    expect(failed).toEqual({
+      message: t('account.sign-in.failed-detail', { detail: 'Invalid authorization code: [code] ([code], [code])' }),
+      state: 'failed',
+    });
+
     await expect(badCode.done).resolves.toBe(failed);
 
     const earlyFail = startAgyLogin({ identity: path, path }, { FAKE_AGY: 'login-fail' }, 5000);
 
     await expect(earlyFail.waitForUrl()).resolves.toMatchObject({
-      message: expect.stringMatching(/OAuth service unavailable/),
+      message: t('account.sign-in.failed-detail', { detail: 'OAuth service unavailable' }),
       state: 'failed',
     });
 
     const missing = startAgyLogin({ identity: 'x', path: '/nowhere/agy' }, {}, 5000);
 
     await expect(missing.waitForUrl()).resolves.toMatchObject({
-      message: expect.stringMatching(/ENOENT/),
+      message: { translationKey: 'cli.start-failed', values: { detail: expect.stringMatching(/ENOENT/) } },
       state: 'failed',
     });
 
     const cancelled = startAgyLogin({ identity: path, path }, { FAKE_AGY: 'login-slow' }, 5000);
 
     cancelled.cancel();
-    await expect(cancelled.waitForUrl()).resolves.toEqual({ message: 'Sign-in cancelled.', state: 'failed' });
+    await expect(cancelled.waitForUrl()).resolves.toEqual({ message: t('account.sign-in.cancelled'), state: 'failed' });
 
     const timedOut = startAgyLogin({ identity: path, path }, { FAKE_AGY: 'login-slow' }, 150);
 
     await expect(timedOut.waitForUrl()).resolves.toEqual({
-      message: 'Sign-in timed out. Start sign-in again.',
+      message: t('account.sign-in.timed-out'),
       state: 'failed',
     });
   });
@@ -386,7 +392,10 @@ describe.skipIf(process.platform === 'win32')('runAgyArgs and startAgyLogin', ()
 
     const handle = startAgyLogin({ identity: silent, path: silent }, {}, 5000);
 
-    await expect(handle.waitForUrl()).resolves.toEqual({ message: 'Sign-in failed: exit code 2', state: 'failed' });
+    await expect(handle.waitForUrl()).resolves.toEqual({
+      message: t('account.sign-in.failed-exit', { code: '2' }),
+      state: 'failed',
+    });
 
     const noisy = join(folder, 'noisy-login');
 
@@ -434,7 +443,7 @@ describe.skipIf(process.platform === 'win32')('startAgyLogin output and lifetime
     await expect(plain.waitForUrl()).resolves.toEqual({ state: 'awaiting-code', url: 'https://example.com/device' });
 
     plain.cancel();
-    await expect(plain.done).resolves.toEqual({ message: 'Sign-in cancelled.', state: 'failed' });
+    await expect(plain.done).resolves.toEqual({ message: t('account.sign-in.cancelled'), state: 'failed' });
   });
 
   it('takes a URL that ends the output once agy has been idle, still preferring Google’s', async () => {
@@ -457,7 +466,11 @@ describe.skipIf(process.platform === 'win32')('startAgyLogin output and lifetime
     const started = Date.now();
     const handle = startAgyLogin({ identity: path, path }, { FAKE_AGY: 'login-daemon', FAKE_AGY_LOG: log }, 10_000);
 
-    await expect(handle.done).resolves.toEqual({ message: 'Sign-in failed: OAuth service unavailable', state: 'failed' });
+    await expect(handle.done).resolves.toEqual({
+      message: t('account.sign-in.failed-detail', { detail: 'OAuth service unavailable' }),
+      state: 'failed',
+    });
+
     expect(Date.now() - started).toBeLessThan(5000);
 
     process.kill(printedPid(await readFile(log, 'utf8'), 'daemon-pid'), 'SIGKILL');
@@ -472,7 +485,7 @@ describe.skipIf(process.platform === 'win32')('startAgyLogin output and lifetime
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     await expect(handle.submitCode('valid-code')).resolves.toEqual({
-      message: expect.stringMatching(/^Sign-in failed: agy stopped reading the code \(.*EPIPE/),
+      message: { translationKey: 'account.sign-in.input-failed', values: { detail: expect.stringMatching(/EPIPE/) } },
       state: 'failed',
     });
   });
@@ -495,9 +508,9 @@ describe.skipIf(process.platform === 'win32')('startAgyLogin output and lifetime
 
     // Not finished until agy has exited.
     expect(handle.status()).toMatchObject({ state: 'completing' });
-    await expect(finished).resolves.toEqual({ message: 'Sign-in cancelled.', state: 'failed' });
+    await expect(finished).resolves.toEqual({ message: t('account.sign-in.cancelled'), state: 'failed' });
 
     handle.cancel();
-    expect(handle.status()).toEqual({ message: 'Sign-in cancelled.', state: 'failed' });
+    expect(handle.status()).toEqual({ message: t('account.sign-in.cancelled'), state: 'failed' });
   });
 });

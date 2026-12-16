@@ -1,5 +1,8 @@
 import { HostRequestError } from '@openchamber/sdk';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, assert, describe, expect, it, vi } from 'vite-plus/test';
+
+import { messageText, translate } from '../../openchamber/i18n/i18n.ts';
+import spanish from '../../openchamber/i18n/locales/es.json' with { type: 'json' };
 
 import {
   createAntigravityApi,
@@ -8,10 +11,15 @@ import {
   formatResetTitle,
   httpsUrlOf,
   isHttpsUrl,
-  SERVICE_FAILURE_TEXT,
 } from './service-client.ts';
 
-import type { FrameServiceHost } from './service-client.types.ts';
+import type { FrameServiceHost, ServiceFailure, ServiceResult } from './service-client.types.ts';
+
+function expectServiceFailure(result: ServiceResult<unknown>, failure: ServiceFailure): void {
+  assert(!result.ok);
+  expect(result.failure).toBe(failure);
+  expect(messageText(result.message, translate.bind(null, 'es'))).toBe(spanish.service[failure]);
+}
 
 function okResponse(body: unknown) {
   return { body: JSON.stringify(body), status: 200 };
@@ -122,18 +130,18 @@ describe('createAntigravityApi', () => {
     const serviceRequest = vi.fn<FrameServiceHost['serviceRequest']>();
     const api = createAntigravityApi({ serviceRequest });
 
-    const errorCases: Array<[unknown, string]> = [
-      [new HostRequestError('DISABLED', 'off'), SERVICE_FAILURE_TEXT.paused],
-      [new HostRequestError('NO_SERVICE', 'no'), SERVICE_FAILURE_TEXT['needs-approval']],
-      [new HostRequestError('NOT_GRANTED', 'no'), SERVICE_FAILURE_TEXT['needs-approval']],
-      [new HostRequestError('SERVICE_FAILED', 'boom'), SERVICE_FAILURE_TEXT['service-failed']],
-      [new HostRequestError('HOST_TIMEOUT', 'slow'), SERVICE_FAILURE_TEXT.unreachable],
-      [new Error('network'), SERVICE_FAILURE_TEXT.unreachable],
+    const errorCases: Array<[unknown, ServiceFailure]> = [
+      [new HostRequestError('DISABLED', 'off'), 'paused'],
+      [new HostRequestError('NO_SERVICE', 'no'), 'needs-approval'],
+      [new HostRequestError('NOT_GRANTED', 'no'), 'needs-approval'],
+      [new HostRequestError('SERVICE_FAILED', 'boom'), 'service-failed'],
+      [new HostRequestError('HOST_TIMEOUT', 'slow'), 'unreachable'],
+      [new Error('network'), 'unreachable'],
     ];
 
-    for (const [error, message] of errorCases) {
+    for (const [error, failure] of errorCases) {
       serviceRequest.mockRejectedValueOnce(error);
-      await expect(api.getAccount()).resolves.toMatchObject({ message, ok: false });
+      expectServiceFailure(await api.getAccount(), failure);
     }
 
     serviceRequest.mockResolvedValueOnce({ body: JSON.stringify({ message: 'Bad code' }), status: 400 });
@@ -141,19 +149,11 @@ describe('createAntigravityApi', () => {
 
     serviceRequest.mockResolvedValueOnce({ body: 'not-json', status: 500 });
 
-    await expect(api.logout()).resolves.toEqual({
-      failure: 'refused',
-      message: SERVICE_FAILURE_TEXT.refused,
-      ok: false,
-    });
+    expectServiceFailure(await api.logout(), 'refused');
 
     serviceRequest.mockResolvedValueOnce({ body: '{}', status: 200 });
 
-    await expect(api.getAccount()).resolves.toEqual({
-      failure: 'bad-answer',
-      message: SERVICE_FAILURE_TEXT['bad-answer'],
-      ok: false,
-    });
+    expectServiceFailure(await api.getAccount(), 'bad-answer');
 
     serviceRequest.mockResolvedValueOnce({ body: 'not-json', status: 200 });
     await expect(api.listModels()).resolves.toMatchObject({ failure: 'bad-answer', ok: false });
@@ -242,6 +242,7 @@ describe('createAntigravityApi', () => {
       body: JSON.stringify({ target: '/work/plugin' }),
       method: 'POST',
       path: '/plugins/validate',
+      query: { messages: 'deferred' },
     });
   });
 });
@@ -284,7 +285,7 @@ describe('conversation previews and backups', () => {
     await expect(api.compactConversations({ ids })).resolves.toMatchObject({ ok: true });
     await expect(api.previewCompact({ ids })).resolves.toMatchObject({ failure: 'bad-answer', ok: false });
 
-    expect(serviceRequest.mock.calls.map(([request]) => request)).toEqual([
+    const requests = [
       {
         body: JSON.stringify({ minSize: '10MB', olderThan: '30d' }),
         method: 'POST',
@@ -298,7 +299,11 @@ describe('conversation previews and backups', () => {
       { body: JSON.stringify({ ids }), method: 'POST', path: '/conversations/compact/delete-backups' },
       { body: JSON.stringify({ ids }), method: 'POST', path: '/conversations/compact' },
       { body: JSON.stringify({ ids }), method: 'POST', path: '/conversations/compact/preview' },
-    ]);
+    ];
+
+    expect(serviceRequest.mock.calls.map(([request]) => request)).toEqual(
+      requests.map((request) => ({ ...request, query: { messages: 'deferred' } })),
+    );
   });
 
   it('shows the message of a preview agy failed', async () => {
@@ -341,7 +346,12 @@ describe('pending action jobs', () => {
     expect(serviceRequest).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(serviceRequest).toHaveBeenLastCalledWith({ method: 'GET', path: `/jobs?id=${JOB_ID}` });
+
+    expect(serviceRequest).toHaveBeenLastCalledWith({
+      method: 'GET',
+      path: `/jobs?id=${JOB_ID}`,
+      query: { messages: 'deferred' },
+    });
 
     await vi.advanceTimersByTimeAsync(2000);
     await expect(update).resolves.toEqual({ ok: true, value: { message: 'agy updated.', ok: true } });
@@ -361,11 +371,7 @@ describe('pending action jobs', () => {
 
     await vi.advanceTimersByTimeAsync(2000);
 
-    await expect(lost).resolves.toEqual({
-      failure: 'job-lost',
-      message: 'The result of this action was lost; refresh to see the current state.',
-      ok: false,
-    });
+    expectServiceFailure(await lost, 'job-lost');
 
     serviceRequest.mockResolvedValue(pending);
 
@@ -373,11 +379,7 @@ describe('pending action jobs', () => {
 
     await vi.advanceTimersByTimeAsync(2000 * 195);
 
-    await expect(slow).resolves.toEqual({
-      failure: 'still-running',
-      message: 'Still running in agy; refresh later.',
-      ok: false,
-    });
+    expectServiceFailure(await slow, 'still-running');
 
     expect(serviceRequest).toHaveBeenCalledTimes(2 + 1 + 195);
   });
@@ -418,7 +420,7 @@ describe('pending action jobs', () => {
 
     await vi.advanceTimersByTimeAsync(10);
     api.dispose();
-    await expect(running).resolves.toEqual({ failure: 'cancelled', message: SERVICE_FAILURE_TEXT.cancelled, ok: false });
+    expectServiceFailure(await running, 'cancelled');
 
     await expect(api.installPlugin('demo')).resolves.toMatchObject({ failure: 'cancelled', ok: false });
     await vi.advanceTimersByTimeAsync(10_000);

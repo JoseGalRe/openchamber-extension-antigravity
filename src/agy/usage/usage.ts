@@ -1,7 +1,9 @@
 import * as z from 'zod/mini';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
 import { firstNonEmptyLine } from '../cli/cli.ts';
 
+import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
 import type {
   ArgsRunner,
@@ -36,7 +38,7 @@ export const NATIVE_HELP_TIMEOUT_MS = 3000;
 /**
  * Why a read stopped after a `usage --json` answered as a model turn or another command.
  */
-const NATIVE_TURN = 'agy did not run usage --json as a command. The next read uses /usage.';
+const NATIVE_TURN = t('quota.native-turn');
 
 /**
  * The native usage read: the same JSON as `agy --print /usage --output-format json` (agy 1.5.29).
@@ -46,7 +48,7 @@ const NATIVE_USAGE_ARGS: readonly string[] = ['usage', '--json'];
 /**
  * Why a build that lists no `/usage` gets no usage read.
  */
-const NO_USAGE = 'This agy has no /usage command. Update agy, then restart OpenChamber.';
+const NO_USAGE = t('quota.no-command');
 
 /**
  * The `/help` failures that say the build is unfit, so it is never asked again: a real `/help` answers at once,
@@ -87,7 +89,7 @@ const helpDataSchema = z.object({
  */
 const usageBucketSchema = z.object({
   id: z.string(),
-  remaining_fraction: z.number(),
+  remaining_fraction: z.optional(z.number()),
   reset_time: z.optional(z.string()),
   window: z.string(),
 });
@@ -143,11 +145,11 @@ function firstLine(text: string): string {
  */
 function readCommandAnswer(answer: AgyRun, name: string, label: string): CommandResult {
   if (answer.kind === 'timeout') {
-    return { cause: 'timeout', error: `agy did not answer ${label} in time.`, ok: false };
+    return { cause: 'timeout', error: t('quota.timeout', { label }), ok: false };
   }
 
   if (answer.kind === 'failed') {
-    return { cause: 'start', error: `agy could not start: ${answer.message}`, ok: false };
+    return { cause: 'start', error: t('cli.start-failed', { detail: answer.message }), ok: false };
   }
 
   let output: unknown;
@@ -155,15 +157,19 @@ function readCommandAnswer(answer: AgyRun, name: string, label: string): Command
   try {
     output = JSON.parse(answer.stdout);
   } catch {
-    const detail = firstLine(answer.stderr) || firstLine(answer.stdout) || `exit code ${answer.code}`;
+    const detail = firstLine(answer.stderr) || firstLine(answer.stdout);
 
-    return { cause: 'output', error: `agy failed on ${label}: ${detail}`, ok: false };
+    const error = detail
+      ? t('quota.command-failed', { detail, label })
+      : t('quota.command-exit', { code: String(answer.code), label });
+
+    return { cause: 'output', error, ok: false };
   }
 
   const result = printResultSchema.safeParse(output);
 
   if (!result.success) {
-    return { cause: 'output', error: `agy answered ${label} in a shape this extension does not know.`, ok: false };
+    return { cause: 'output', error: t('quota.bad-answer', { label }), ok: false };
   }
 
   const { command, response = '', status } = result.data;
@@ -171,13 +177,13 @@ function readCommandAnswer(answer: AgyRun, name: string, label: string): Command
   if (status !== 'SUCCESS') {
     const detail = firstLine(answer.stderr) || firstLine(response) || status;
 
-    return { cause: 'status', error: `agy failed on ${label}: ${detail}`, ok: false };
+    return { cause: 'status', error: t('quota.command-failed', { detail, label }), ok: false };
   }
 
   if (command?.name !== name) {
     return {
       cause: 'turn',
-      error: `agy did not run ${label} as a command, so it is no longer asked. Update agy, then restart OpenChamber.`,
+      error: t('quota.not-command', { label }),
       ok: false,
     };
   }
@@ -300,7 +306,7 @@ export function createHelpProbe(run: PrintRunner): HelpProbe {
     probes.set(binary.identity, { commands, fit: true });
   }
 
-  function markUnfit(binary: AgyBinary, error: string): void {
+  function markUnfit(binary: AgyBinary, error: Message): void {
     probes.set(binary.identity, { error, fit: false });
   }
 
@@ -324,7 +330,7 @@ function toReading(usage: CommandResult, label: string): UsageReading {
 
   return data.success
     ? { groups: data.data.groups, ok: true }
-    : { error: `agy answered ${label} in a shape this extension does not know.`, installed: true, ok: false };
+    : { error: t('quota.bad-answer', { label }), installed: true, ok: false };
 }
 
 /**
@@ -358,14 +364,14 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
     if (help.kind === 'failed') {
       nativeUsage.delete(binary.identity);
 
-      return { answered: false, error: `agy could not start: ${help.message}` };
+      return { answered: false, error: t('cli.start-failed', { detail: help.message }) };
     }
 
     // A timed-out `--help` counts as not listing `usage`: the next read takes the print path.
     if (help.kind === 'timeout') {
       nativeUsage.set(binary.identity, printOnly);
 
-      return { answered: false, error: 'agy did not answer --help in time.' };
+      return { answered: false, error: t('quota.timeout', { label: '--help' }) };
     }
 
     const isListed = help.code === 0 && parseSubcommands(`${help.stdout}\n${help.stderr}`).includes('usage');
@@ -411,7 +417,7 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
 
     if (!binary) {
       return {
-        error: 'agy is not installed, or neither on the PATH OpenChamber runs with nor in ~/.local/bin.',
+        error: t('quota.not-installed'),
         installed: false,
         ok: false,
       };
@@ -451,8 +457,8 @@ export function createUsageReader(options: UsageReaderOptions): UsageReader {
     }
   }
 
-  function get(): Promise<UsageReading> {
-    if (cached && now() - cached.at < READING_TTL_MS) {
+  function get(isFresh = false): Promise<UsageReading> {
+    if (!isFresh && cached && now() - cached.at < READING_TTL_MS) {
       return Promise.resolve(cached.reading);
     }
 

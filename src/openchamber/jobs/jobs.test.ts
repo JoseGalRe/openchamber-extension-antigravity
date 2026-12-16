@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
+import { t } from '../i18n/i18n.ts';
+
 import { ACTION_REPLY_WAIT_MS, createJobs } from './jobs.ts';
 
 import type { CommandActionResult } from '../../agy/commands/commands.types.ts';
@@ -117,7 +119,7 @@ describe('createJobs', () => {
 
     const busy = {
       kind: 'busy',
-      message: 'agy is still running another action on plugin:demo.',
+      message: t('service.busy', { resource: 'plugin:demo' }),
       status: 409,
     };
 
@@ -141,7 +143,7 @@ describe('createJobs', () => {
 
     await expect(jobs.run('plugin:16', slow.action, 16)).resolves.toEqual({
       kind: 'busy',
-      message: 'Too many agy actions are running.',
+      message: t('service.too-many'),
       status: 429,
     });
 

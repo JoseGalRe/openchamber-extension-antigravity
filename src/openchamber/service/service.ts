@@ -1,19 +1,30 @@
 import { createServer } from 'node:http';
+import { hostname } from 'node:os';
 import { basename, isAbsolute } from 'node:path';
 
-import { QUOTA_PROVIDER_PATH, readQuotaProviderRequest } from '@openchamber/sdk';
+import {
+  isOpenChamberLocale,
+  OPENCHAMBER_LOCALE_HEADER,
+  QUOTA_PROVIDER_PATH,
+  readQuotaProviderRequest,
+} from '@openchamber/sdk';
 import * as z from 'zod/mini';
 
 import packageJson from '../../../package.json' with { type: 'json' };
 import { isValidLoginCode } from '../../agy/login-code/login-code.ts';
+import { DAEMON_STATES } from '../i18n/i18n.messages.ts';
+import { localizedTextSchema, messageText, t, translate } from '../i18n/i18n.ts';
 import { createJobs } from '../jobs/jobs.ts';
+import { statusView } from '../status-view/status-view.ts';
 import { failedCard } from '../usage-card/usage-card.ts';
 
 import type {
   AgyClient,
+  AuthStatus,
   CleanConversationsOptions,
   ConversationsPreviewResult,
 } from '../../agy/commands/commands.types.ts';
+import type { LocalizedText, Translator } from '../i18n/i18n.types.ts';
 import type { Jobs, JobsRunResult } from '../jobs/jobs.types.ts';
 import type { RouteAnswer, ServiceOptions } from './service.types.ts';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
@@ -68,7 +79,7 @@ const NON_ZERO_DIGIT = /[1-9]/;
 /**
  * What a refused clean request says: `agy` needs a filter or ids.
  */
-const CLEAN_INVALID_MESSAGE = 'Choose what to clean: an age, a size, a number to keep, or conversations.';
+const CLEAN_INVALID_MESSAGE = t('service.invalid.clean');
 
 /**
  * The client routes answered on `GET`.
@@ -83,6 +94,7 @@ const GET_ROUTES: ReadonlySet<string> = new Set([
   '/models',
   '/plugins',
   '/remote-control',
+  '/status',
 ]);
 
 /**
@@ -108,6 +120,7 @@ const POST_ROUTES: ReadonlySet<string> = new Set([
   '/plugins/uninstall',
   '/plugins/validate',
   '/remote-control',
+  '/status',
   '/update',
 ]);
 
@@ -302,8 +315,49 @@ const importPluginsBodySchema = z.object({
  * @param headers Extra headers, such as `Allow`.
  */
 function send(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  const request = response.req;
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+
+  const lookup: Translator = translate.bind(null, requestLocale(request));
+
+  // Frames resolve messages on render. Plain HTTP consumers still get strings, including on a cached job reply.
+  function render(key: string, value: unknown): unknown {
+    if (key === 'title' && value === '' && url.pathname.startsWith('/conversations')) {
+      return lookup('maintenance.untitled');
+    }
+
+    return value !== null && typeof value === 'object' && 'translationKey' in value
+      ? messageText(localizedTextSchema.parse(value), lookup)
+      : value;
+  }
+
   response.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json', ...headers });
-  response.end(JSON.stringify(body));
+  response.end(JSON.stringify(body, url.searchParams.get('messages') === 'deferred' ? undefined : render));
+}
+
+function requestLocale(request: IncomingMessage): string {
+  const locale = request.headers[OPENCHAMBER_LOCALE_HEADER];
+
+  return isOpenChamberLocale(locale) ? locale : 'en';
+}
+
+/**
+ * Plain HTTP replies expose a single summary. Frames need the error separately to translate it again.
+ *
+ * @param status The cached CLI status.
+ *
+ * @returns The status with a summary for the response serializer.
+ */
+function authForHttp(status: AuthStatus) {
+  const { error, ...auth } = status;
+
+  if (auth.summary) {
+    return auth;
+  }
+
+  const summary = error ?? (auth.signedIn ? t('account.signed-in-summary') : t('account.signed-out-summary'));
+
+  return { ...auth, summary };
 }
 
 /**
@@ -441,7 +495,7 @@ async function postWithBody<T>(
   request: IncomingMessage,
   response: ServerResponse,
   schema: z.ZodMiniType<T>,
-  invalidMessage: string,
+  invalidMessage: LocalizedText,
   handler: (data: T) => Promise<RouteAnswer>,
 ): Promise<void> {
   const body = await readJsonBody(request, schema);
@@ -469,10 +523,17 @@ async function postWithBody<T>(
  */
 async function isHandledGetRoute(client: AgyClient, jobs: Jobs, url: URL, response: ServerResponse): Promise<boolean> {
   const isFresh = url.searchParams.get('fresh') === '1';
+  const isDeferred = url.searchParams.get('messages') === 'deferred';
 
   switch (url.pathname) {
     case '/account': {
-      send(response, 200, await client.getAccount(isFresh));
+      const account = await client.getAccount(isFresh);
+
+      send(response, 200, {
+        ...account,
+        auth: isDeferred ? account.auth : authForHttp(account.auth),
+        machine: hostname(),
+      });
 
       return true;
     }
@@ -536,7 +597,20 @@ async function isHandledGetRoute(client: AgyClient, jobs: Jobs, url: URL, respon
     }
 
     case '/remote-control': {
-      send(response, 200, await client.getRemoteControl(isFresh));
+      const remote = await client.getRemoteControl(isFresh);
+
+      send(response, 200, isDeferred || DAEMON_STATES.has(remote.rawStatus.toLowerCase())
+        ? remote
+        : { ...remote, rawStatus: t('remote-control.read-failed', { detail: remote.rawStatus }) });
+
+      return true;
+    }
+
+    case '/status': {
+      const query = url.searchParams.get('locale');
+      const locale = isOpenChamberLocale(query) ? query : requestLocale(response.req);
+
+      send(response, 200, statusView(await client.getAccount(isFresh), locale));
 
       return true;
     }
@@ -585,7 +659,7 @@ async function isHandledPostRoute(
     }
 
     case '/conversations/compact': {
-      await postWithBody(request, response, compactBodySchema, 'Invalid compact options.', async (options) => {
+      await postWithBody(request, response, compactBodySchema, t('service.invalid.compact'), async (options) => {
         return answerOf(await jobs.run('conversations', client.compactConversations, options));
       });
 
@@ -593,7 +667,7 @@ async function isHandledPostRoute(
     }
 
     case '/conversations/compact/delete-backups': {
-      await postWithBody(request, response, compactBodySchema, 'Invalid backup ids.', async (options) => {
+      await postWithBody(request, response, compactBodySchema, t('service.invalid.backups'), async (options) => {
         return answerOf(await jobs.run('conversations', client.deleteCompactBackups, options));
       });
 
@@ -601,7 +675,7 @@ async function isHandledPostRoute(
     }
 
     case '/conversations/compact/preview': {
-      await postWithBody(request, response, compactBodySchema, 'Invalid compact options.', async (options) => {
+      await postWithBody(request, response, compactBodySchema, t('service.invalid.compact'), async (options) => {
         return previewAnswerOf(await client.previewCompactConversations(options));
       });
 
@@ -609,7 +683,7 @@ async function isHandledPostRoute(
     }
 
     case '/conversations/compact/undo': {
-      await postWithBody(request, response, undoCompactBodySchema, 'Choose the conversations to restore.', async (body) => {
+      await postWithBody(request, response, undoCompactBodySchema, t('service.invalid.restore'), async (body) => {
         return answerOf(await jobs.run('conversations', client.undoCompactConversations, body.ids));
       });
 
@@ -624,7 +698,7 @@ async function isHandledPostRoute(
     }
 
     case '/login/code': {
-      await postWithBody(request, response, loginCodeBodySchema, 'Enter the authorization code on one line.', async (body) => {
+      await postWithBody(request, response, loginCodeBodySchema, t('service.invalid.code'), async (body) => {
         return { body: await client.submitLoginCode(body.code), status: 200 };
       });
 
@@ -646,7 +720,7 @@ async function isHandledPostRoute(
     }
 
     case '/mcp/add': {
-      await postWithBody(request, response, addMcpBodySchema, 'Provide name, type, and command or URL.', async (input) => {
+      await postWithBody(request, response, addMcpBodySchema, t('service.invalid.server'), async (input) => {
         return answerOf(await jobs.run(`mcp:${input.name}`, client.addMcpServer, input));
       });
 
@@ -654,7 +728,7 @@ async function isHandledPostRoute(
     }
 
     case '/mcp/remove': {
-      await postWithBody(request, response, namedBodySchema, 'Server name is required.', async (body) => {
+      await postWithBody(request, response, namedBodySchema, t('service.invalid.server-name'), async (body) => {
         return answerOf(await jobs.run(`mcp:${body.name}`, client.removeMcpServer, body.name));
       });
 
@@ -666,7 +740,7 @@ async function isHandledPostRoute(
         request,
         response,
         toggleNamedBodySchema,
-        'Server name and enabled state are required.',
+        t('service.invalid.server-state'),
         async (body) => {
           return answerOf(await jobs.run(`mcp:${body.name}`, client.toggleMcpServer, body.name, body.enabled));
         },
@@ -676,7 +750,7 @@ async function isHandledPostRoute(
     }
 
     case '/plugins/import': {
-      await postWithBody(request, response, importPluginsBodySchema, 'Source must be claude or gemini.', async (body) => {
+      await postWithBody(request, response, importPluginsBodySchema, t('service.invalid.plugin-source'), async (body) => {
         return answerOf(await jobs.run('plugins/import', client.importPlugins, body.source));
       });
 
@@ -684,7 +758,7 @@ async function isHandledPostRoute(
     }
 
     case '/plugins/install': {
-      await postWithBody(request, response, installPluginBodySchema, 'Plugin target is required.', async (body) => {
+      await postWithBody(request, response, installPluginBodySchema, t('service.invalid.plugin-target'), async (body) => {
         return answerOf(await jobs.run(`plugin:${body.target}`, client.installPlugin, body.target));
       });
 
@@ -696,7 +770,7 @@ async function isHandledPostRoute(
         request,
         response,
         toggleNamedBodySchema,
-        'Plugin name and enabled state are required.',
+        t('service.invalid.plugin-state'),
         async (body) => {
           return answerOf(await jobs.run(`plugin:${body.name}`, client.togglePlugin, body.name, body.enabled));
         },
@@ -706,7 +780,7 @@ async function isHandledPostRoute(
     }
 
     case '/plugins/uninstall': {
-      await postWithBody(request, response, namedBodySchema, 'Plugin name is required.', async (body) => {
+      await postWithBody(request, response, namedBodySchema, t('service.invalid.plugin-name'), async (body) => {
         return answerOf(await jobs.run(`plugin:${body.name}`, client.uninstallPlugin, body.name));
       });
 
@@ -714,7 +788,7 @@ async function isHandledPostRoute(
     }
 
     case '/plugins/validate': {
-      await postWithBody(request, response, validatePluginBodySchema, 'Enter an absolute local plugin path.', async (body) => {
+      await postWithBody(request, response, validatePluginBodySchema, t('service.invalid.plugin-path'), async (body) => {
         return { body: await client.validatePlugin(body.target), status: 200 };
       });
 
@@ -722,8 +796,18 @@ async function isHandledPostRoute(
     }
 
     case '/remote-control': {
-      await postWithBody(request, response, remoteControlBodySchema, 'Invalid daemon action or options.', async (body) => {
+      await postWithBody(request, response, remoteControlBodySchema, t('service.invalid.daemon'), async (body) => {
         return answerOf(await jobs.run('remote-control', client.setRemoteControl, body));
+      });
+
+      return true;
+    }
+
+    case '/status': {
+      await postWithBody(request, response, z.object({ id: z.literal('refresh') }), t('service.invalid.refresh'), async () => {
+        await client.getAccount(true);
+
+        return { body: { ok: true }, status: 200 };
       });
 
       return true;
@@ -813,10 +897,14 @@ export function createService(options: ServiceOptions): Server {
       return;
     }
 
+    const locale = requestLocale(request);
+
     try {
-      send(response, 200, { data: await options.readCard(), ok: true });
+      send(response, 200, { data: await options.readCard(locale), ok: true });
     } catch (error: unknown) {
-      send(response, 200, { data: failedCard(`The usage read failed: ${String(error)}`), ok: true });
+      const message = t('quota.read-failed', { detail: String(error) });
+
+      send(response, 200, { data: failedCard(messageText(message, translate.bind(null, locale))), ok: true });
     }
   }
 

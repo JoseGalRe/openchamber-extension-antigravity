@@ -93,7 +93,7 @@ All colors defer to OpenChamber host theme tokens (`--oc-fg`, `--oc-muted`, `--o
 
 ## Layout
 
-- **Rail (280 px+):** Single-column `minmax(0, 1fr)` stack with `12px` body padding, sticky-feel header divider, scrollable `Tabs` bar, and collapsible `Section` blocks.
+- **Rail (280 px+):** Single-column `minmax(0, 1fr)` stack with `12px` body padding, header divider, and collapsible `Section` blocks. Narrow panels use two rows of tabs to fit translated labels beside Refresh.
 - **Full Page (`html[data-surface="page"]`):** `20px 28px` padding, `max-width: 960px` centered container.
 - **Two columns when wide:** `.panel-shell` is the query container (`container: panel / inline-size`), so the Panel's
   own width decides, not the window's. Each tab's `.tab-grid` stacks its sections below `720px` and pairs them from

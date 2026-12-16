@@ -852,20 +852,23 @@ describe('MaintenanceTab', () => {
       />
     ));
 
-    expect(paged.root.textContent).toContain('1–5 of 12 · Page 1 / 3');
+    expect(paged.root.textContent).toContain('1-5 of 12 · Page 1 / 3');
     expect(queryAllByRole(paged.root, 'button', 'Delete Conversation #9')).toHaveLength(0);
 
     getByRole(paged.root, 'button', 'Next').click();
     await flush();
-    expect(paged.root.textContent).toContain('6–10 of 12 · Page 2 / 3');
+
+    expect(paged.root.textContent).toContain('6-10 of 12 · Page 2 / 3');
     expect(getByRole(paged.root, 'button', 'Delete Conversation #9')).toBeTruthy();
 
     getByRole(paged.root, 'button', 'Previous').click();
     await flush();
-    expect(paged.root.textContent).toContain('1–5 of 12 · Page 1 / 3');
+
+    expect(paged.root.textContent).toContain('1-5 of 12 · Page 1 / 3');
 
     await chooseOption(paged.root, 'Sort conversations', 'Oldest first');
     await chooseOption(paged.root, 'Sort conversations', 'Largest first');
+
     expect(onChangeSort.mock.calls).toEqual([['age'], ['size']]);
     paged.dispose();
   });
@@ -1021,6 +1024,15 @@ describe('MaintenanceTab previews and backups', () => {
     expect(getByRole(root, 'status', 'Done: Compacted 1 conversation.')).toBeTruthy();
     expect(root.textContent).not.toContain('Idle thread');
     expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    getByRole(root, 'button', 'Preview compaction').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('Preview failed');
+    expect(root.textContent).toContain('preview compact failed');
+    expect(root.textContent).not.toContain('Idle thread');
+
     dispose();
   });
 

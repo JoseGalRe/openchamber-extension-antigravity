@@ -3,6 +3,20 @@
 What was checked in the OpenChamber source or by running the real binaries, with the version and date of each check.
 Recheck a fact before relying on it after an upgrade, and add what you verify here.
 
+## OpenChamber 2.10.2 and agy 1.5.32 (2026-12-16)
+
+- SDK 2.10.2 accepts the extension manifest with scalar `opencodePlugin.options`, `notify` and both `entry` and
+  `source` in `statusSection`. The Work Status renderer selects the native source over the frame when present.
+  The service receives `locale` as a query parameter. The SDK validates the view and its summary separately from
+  the Usage card. Frame service requests now also have a binary overload; the panel uses text JSON.
+- SDK 2.10.2 `isOpenCodePluginOptionsObject` accepted `toolsPromptMode` and `toolsPromptText` as separate strings
+  and rejected a nested object or array. `resolveOpenCodePluginDefaults` kept a dotted field ID as one literal key.
+- `agy remote-control status` printed a separate `Signed in as:` line alongside daemon status, logs and instance
+  name. This field belongs to the daemon. The service still checks `agy login --status` for the CLI account.
+- Running the built service on loopback against the real CLI, `/account` returned the service machine,
+  `/remote-control` returned the daemon account and `/status?locale=es` passed `guestStatusViewSchema` with
+  three rows. The status response contained neither account nor machine name.
+
 ## OpenChamber (2.7, SDK 2.9.0)
 
 - The usage provider is `ext-<panel.id>` (`ext-antigravity`, at most 28 characters); `usage.read` has 20 seconds.

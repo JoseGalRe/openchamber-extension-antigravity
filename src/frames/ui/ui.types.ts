@@ -1,3 +1,4 @@
+import type { FrameMessage } from '../locale/locale.types.ts';
 import type { ButtonProps, TextFieldProps } from '@openchamber/sdk/ui';
 import type { JSX } from '@solidjs/web';
 import type { Accessor } from 'solid-js';
@@ -13,7 +14,7 @@ export type ActionFeedback = {
   /**
    * Message for the user, without the `Done:` or `Error:` cue the outcome line adds.
    */
-  readonly text: string;
+  readonly text: FrameMessage;
 };
 
 /**
@@ -71,7 +72,7 @@ export type ResourceState<T> = {
   /**
    * Message of the last failed read, when `status` is `error`.
    */
-  readonly error?: string;
+  readonly error?: FrameMessage;
   /**
    * Whether the resource is loading, loaded, or failed to load.
    */
@@ -167,9 +168,9 @@ export type MeterProps = {
    */
   readonly tone?: 'error' | 'primary' | 'success' | 'warning';
   /**
-   * Percentage value between 0 and 100.
+   * Percentage between 0 and 100. A null share is unknown and has no progress bar.
    */
-  readonly value: number;
+  readonly value: null | number;
 };
 
 /**

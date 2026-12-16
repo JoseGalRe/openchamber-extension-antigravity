@@ -18,14 +18,16 @@ export type ServiceOptions = {
   /**
    * The Usage card now. A rejection is answered as a failed card.
    *
+   * @param locale Host language for this request, or English when missing or invalid.
+   *
    * @example
    * ```ts
-   * const readCard = async () => usageCard(await usage.get());
+   * const readCard = async (locale: string) => usageCard(await usage.get(), locale);
    * ```
    *
    * @returns The card.
    */
-  readonly readCard: () => Promise<QuotaProviderUsageData>;
+  readonly readCard: (locale: string) => Promise<QuotaProviderUsageData>;
   /**
    * `OPENCHAMBER_SERVICE_TOKEN`: every request must carry it as its bearer. An empty token refuses every request.
    */

@@ -14,12 +14,27 @@ import type {
   RemoteControlAction,
   RemoteControlStatus,
 } from '../../agy/commands/commands.types.ts';
-import type { HostClient } from '@openchamber/sdk';
+import type { FrameMessage } from '../locale/locale.types.ts';
+import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
 
 /**
  * The part of OpenChamber's frame host needed to call the local Service.
  */
-export type FrameServiceHost = Pick<HostClient, 'serviceRequest'>;
+export type FrameServiceHost = {
+  /**
+   * Sends a JSON request to this frame's own service. Rejections become service errors. Never replay actions.
+   *
+   * @param request The route and optional JSON body.
+   *
+   * @example
+   * ```ts
+   * await host.serviceRequest({ method: 'GET', path: '/account' });
+   * ```
+   *
+   * @returns The text response, without the SDK's binary overload.
+   */
+  readonly serviceRequest: (request: GuestRequest) => Promise<GuestRequestResult>;
+};
 
 /**
  * Filters or ids of a clean preview: a clean's options without `dryRun`, which the preview route implies.
@@ -50,9 +65,9 @@ export type ServiceResult<T> =
      */
     readonly failure: ServiceFailure;
     /**
-     * Human-readable error message.
+     * Localizable failure or the service's own error message.
      */
-    readonly message: string;
+    readonly message: FrameMessage;
     /**
      * Failure discriminant.
      */
@@ -91,9 +106,9 @@ export type QuotaMeterItem = {
    */
   readonly tone: 'error' | 'primary' | 'warning';
   /**
-   * Percentage of the window consumed, between 0 and 100.
+   * Percentage consumed, between 0 and 100, or null when agy did not report a share.
    */
-  readonly usedPercent: number;
+  readonly usedPercent: null | number;
 };
 
 /**

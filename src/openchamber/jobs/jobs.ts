@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { t } from '../i18n/i18n.ts';
+
 import type { ActionReply, CommandActionResult } from '../../agy/commands/commands.types.ts';
 import type { Job, Jobs, JobsOptions, JobsRunResult } from './jobs.types.ts';
 
@@ -174,11 +176,11 @@ export function createJobs(options: JobsOptions = {}): Jobs {
       // The same request again waits on the job it started; another one on the same resource waits its turn.
       return known.action === action && known.argsJson === stableJson(args)
         ? wait(known)
-        : Promise.resolve({ kind: 'busy', message: `agy is still running another action on ${key}.`, status: 409 });
+        : Promise.resolve({ kind: 'busy', message: t('service.busy', { resource: key }), status: 409 });
     }
 
     if (running.size >= RUNNING_MAX) {
-      return Promise.resolve({ kind: 'busy', message: 'Too many agy actions are running.', status: 429 });
+      return Promise.resolve({ kind: 'busy', message: t('service.too-many'), status: 429 });
     }
 
     return wait(start(key, action, args));

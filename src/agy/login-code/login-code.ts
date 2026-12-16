@@ -1,7 +1,7 @@
 /**
  * The longest authorization code relayed to `agy login`, in characters.
  */
-const LOGIN_CODE_MAX = 512;
+export const LOGIN_CODE_MAX: number = 512;
 
 /**
  * Whether `code` is an authorization code the Service relays to `agy login --no-browser`: after trimming, 1 to 512

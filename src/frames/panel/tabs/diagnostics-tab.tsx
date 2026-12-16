@@ -1,5 +1,7 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, onCleanup, Show, useContext } from 'solid-js';
 
+import { UPDATE_COMPLETED, UPDATE_FAILED } from '../../locale/locale.messages.ts';
+import { Locale } from '../../locale/locale.ts';
 import { Banner, Button, Card, ConfirmRow, FieldRow, Outcome, ResourceView, Section } from '../../ui/ui.tsx';
 
 import type { ActionFeedback } from '../../ui/ui.types.ts';
@@ -15,15 +17,27 @@ import type { JSX } from '@solidjs/web';
  * @returns Rendered Diagnostics workspace.
  */
 export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
+  const { notify, t } = useContext(Locale);
+
   const [isUpdating, setUpdating] = createSignal(false);
   const [isConfirmingUpdate, setConfirmingUpdate] = createSignal(false);
   const [feedback, setFeedback] = createSignal<ActionFeedback | null>(null);
+
+  let isDisposed = false;
+
+  onCleanup(() => {
+    isDisposed = true;
+  });
 
   async function handleUpdate(): Promise<void> {
     setUpdating(true);
     setFeedback(null);
 
     const result = await props.api.runUpdate();
+
+    if (isDisposed) {
+      return;
+    }
 
     setUpdating(false);
     setConfirmingUpdate(false);
@@ -34,38 +48,42 @@ export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
       return;
     }
 
+    notify(result.value.ok ? UPDATE_COMPLETED : UPDATE_FAILED);
     setFeedback({ ok: result.value.ok, text: result.value.message });
+
     await props.onRefresh();
   }
 
   return (
-    <ResourceView errorTitle="Diagnostics unavailable" lines={4} resource={props.diagnostics}>
+    <ResourceView errorTitle={t('diagnostics.unavailable')} lines={4} resource={props.diagnostics}>
       {(diag) => (
         <div class="tab-grid">
-          <Section title="Environment & Versions">
+          <Section title={t('diagnostics.title')}>
             <Show when={diag().globalPlugin.hasDuplicate}>
               <Banner
-                body={`A separate Antigravity plugin was found at ${diag().globalPlugin.location ?? 'OpenCode global config'}. OpenCode loads global copies before this extension's bundled plugin.`}
-                title="Duplicate OpenCode plugin detected"
+                body={t('diagnostics.duplicate-description', {
+                  location: diag().globalPlugin.location ?? t('diagnostics.global-config'),
+                })}
+                title={t('diagnostics.duplicate-title')}
                 tone="warning"
               />
             </Show>
 
             <Card>
               <div class="field-list">
-                <FieldRow label="agy binary" mono={true} value={diag().binaryPath ?? 'Not found'} />
+                <FieldRow label={t('diagnostics.binary')} mono={true} value={diag().binaryPath ?? t('common.not-found')} />
 
-                <FieldRow label="agy version" mono={true} value={diag().agyVersion ?? 'Unavailable'} />
+                <FieldRow label={t('diagnostics.cli-version')} mono={true} value={diag().agyVersion ?? t('common.unavailable')} />
 
-                <FieldRow label="Extension version" mono={true} value={diag().extensionVersion} />
+                <FieldRow label={t('diagnostics.extension-version')} mono={true} value={diag().extensionVersion} />
 
-                <FieldRow label="Bundled ACP plugin" mono={true} value={diag().bundledPluginVersion} />
+                <FieldRow label={t('diagnostics.bundled-plugin')} mono={true} value={diag().bundledPluginVersion} />
               </div>
 
               <div class="row-start">
                 <Button
                   disabled={isUpdating() || !diag().installed}
-                  label={isUpdating() ? 'Updating agy…' : 'Update agy'}
+                  label={isUpdating() ? t('diagnostics.updating') : t('diagnostics.update-cli')}
                   onClick={() => setConfirmingUpdate(true)}
                   size="sm"
                   variant="outline"
@@ -75,8 +93,8 @@ export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
               <Show when={isConfirmingUpdate()}>
                 <ConfirmRow
                   busy={isUpdating()}
-                  confirmLabel="Update"
-                  message="Run agy update? It downloads and installs the latest agy release now."
+                  confirmLabel={t('diagnostics.update')}
+                  message={t('diagnostics.confirm-update')}
                   onCancel={() => setConfirmingUpdate(false)}
                   onConfirm={() => void handleUpdate()}
                 />
@@ -86,10 +104,10 @@ export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
             </Card>
           </Section>
 
-          <Section title="Latest agy Release Notes">
+          <Section title={t('diagnostics.release-notes')}>
             <Card>
               <Show
-                fallback={<p class="empty-state">Release notes are unavailable while agy is not installed.</p>}
+                fallback={<p class="empty-state">{t('diagnostics.notes-unavailable')}</p>}
                 when={diag().changelogNotes.length > 0}>
                 <ul class="changelog-list">
                   <For each={diag().changelogNotes}>{(note) => <li>{note}</li>}</For>

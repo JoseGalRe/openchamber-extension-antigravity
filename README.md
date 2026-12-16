@@ -81,8 +81,14 @@ the published 0.15.3 plugin predates these two settings and ignores them.
 
 ## The panel
 
+The panel, Usage card and Work Status use OpenChamber's exact language tag, then its base language, then English.
+CLI output stays as reported. The panel requests native notifications for failed sign-ins and the results of
+maintenance and updates. They contain only the kind of action and its outcome. The inline result remains available
+if notifications are off.
+
 - **Account:** sign in or out, check quota and credits, and start or stop Remote Control. Before starting, you can
-  name the instance and limit it to the current OS login instead of starting at boot.
+  name the instance and limit it to the current OS login instead of starting at boot. Check **CLI host** before
+  changing state. **Daemon account** is the identity reported by Remote Control, which can differ from the CLI login.
 - **Tools:** manage MCP servers and `agy` plugins, and inspect the models `agy` lists for your account. **Check plugin**
   runs strict validation on an absolute directory, `plugin.json` or ZIP path on the CLI host. Warnings fail the
   check. This checks loader compatibility, not the safety of a plugin's code, and does not install it.
@@ -105,12 +111,18 @@ and refreshes them. **Sign out** runs `agy logout` on that machine, affecting ot
 **Settings → Usage** shows an **Antigravity** card with the Gemini models' **5h** and **weekly** windows, as
 **Gemini (5h)** and **Gemini (weekly)**: how much of each is used, and when it resets. When `agy` also reports the
 Claude and GPT models' quota, its **5h** and **weekly** windows join the same card as **Others (5h)** and
-**Others (weekly)**. A window nothing has used yet reads **0%**, with no reset time. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
+**Others (weekly)**. A measured full window reads **0% used**. A missing share appears as **Unavailable** in the
+panel and is omitted from the card. A reported zero remaining means **100% used**. Tick **Show in Work Status**
+and it joins the header's rate limits, Work Status, the
 phone and the desktop tray.
+
+The separate **Antigravity** section in Work Status shows the account state and Gemini quota **remaining**.
+Its folded summary contains no account identity. Use **Refresh** to request a new reading.
 
 The service prefers `agy usage --json` when `agy --help` lists it. Otherwise it checks `/help` before running
 `agy --print /usage --output-format json`. The panel and card share a reading for up to one minute, including
-failures. A sign-in ending or a sign-out through the panel clears the service's saved reading. If `agy` returns
+failures. The card uses the language saved in OpenChamber on each read, even when the reading is cached.
+A sign-in ending or a sign-out through the panel clears the service's saved reading. If `agy` returns
 only informational groups with empty buckets, the card reports that there are no metered windows. It cannot
 calculate a percentage from a shared pool without a meter.
 

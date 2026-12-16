@@ -98,6 +98,9 @@
       "openchamber": ">=2.10.2"
     },
     "contributes": {
+      "capabilities": [
+        "notify"
+      ],
       "panel": {
         "id": "antigravity",
         "name": "Antigravity",
@@ -108,6 +111,10 @@
       "page": true,
       "statusSection": {
         "entry": "dist/status/index.html",
+        "source": {
+          "path": "/status",
+          "interval": 60000
+        },
         "title": "Antigravity",
         "height": 110
       },

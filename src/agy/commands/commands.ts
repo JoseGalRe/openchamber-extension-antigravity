@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
 import { firstNonEmptyLine } from '../cli/cli.ts';
 import { runSlashCommand } from '../usage/usage.ts';
 
@@ -69,27 +70,10 @@ const LATE: unique symbol = Symbol('late');
  * The usage of an account read that ran out of time before `/usage` answered.
  */
 const USAGE_LATE: UsageReading = {
-  error: 'agy did not answer /usage in time.',
+  error: t('quota.timeout', { label: '/usage' }),
   installed: true,
   ok: false,
 };
-
-/**
- * The words `agy remote-control status` reports as a daemon state (systemd's unit states, and `running`). Anything else
- * after `Daemon status:` is an error message, such as a missing user bus.
- */
-const DAEMON_STATES: ReadonlySet<string> = new Set([
-  'activating',
-  'active',
-  'deactivating',
-  'failed',
-  'inactive',
-  'maintenance',
-  'reloading',
-  'running',
-  'stopped',
-  'unknown',
-]);
 
 /**
  * Time to live of the reads that change often: account, conversations, Remote Control, MCP servers, plugins.
@@ -109,13 +93,13 @@ const CONVERSATIONS_CACHES_MAX = 8;
 /**
  * Why a command did not run: no `agy` was found.
  */
-const MISSING_AGY_MESSAGE = 'agy is not installed, or neither on PATH nor in ~/.local/bin.';
+const MISSING_AGY_MESSAGE = t('cli.not-installed');
 
 /**
  * The answer of a sign-in that was cancelled or started again while it looked for `agy`.
  */
 const LOGIN_SUPERSEDED: AgyLoginState = {
-  message: 'Sign-in was cancelled or started again.',
+  message: t('account.sign-in.superseded'),
   state: 'failed',
 };
 
@@ -123,7 +107,7 @@ const LOGIN_SUPERSEDED: AgyLoginState = {
  * The answer of a code sent while no sign-in runs.
  */
 const NO_LOGIN: AgyLoginState = {
-  message: 'No sign-in is in progress. Start sign-in first.',
+  message: t('account.sign-in.not-started'),
   state: 'failed',
 };
 
@@ -229,20 +213,18 @@ function isSuccess(run: AgyRun): run is AgyRunExited {
  */
 function summarizeRun(run: AgyRun, action: string): CommandActionResult {
   if (run.kind === 'timeout') {
-    return { message: `agy ${action} timed out.`, ok: false };
+    return { message: t('cli.timeout', { action }), ok: false };
   }
 
   if (run.kind === 'failed') {
-    return { message: `agy could not start: ${run.message}`, ok: false };
+    return { message: t('cli.start-failed', { detail: run.message }), ok: false };
   }
 
   const line = firstNonEmptyLine(run.stdout) || firstNonEmptyLine(run.stderr);
 
-  if (run.code !== 0) {
-    return { message: line || `agy ${action} failed (exit code ${String(run.code)}).`, ok: false };
-  }
-
-  return line.startsWith('Error:') ? { message: line, ok: false } : { message: line || `agy ${action} completed.`, ok: true };
+  return run.code === 0
+    ? { message: line || t('cli.completed', { action }), ok: !line.startsWith('Error:') }
+    : { message: line || t('cli.failed', { action, code: String(run.code) }), ok: false };
 }
 
 /**
@@ -329,14 +311,14 @@ function deadline(ms: number): Deadline<typeof LATE> {
  *
  * @returns The entry.
  */
-function createSwrEntry<T>(now: () => number, ttlMs: number, load: () => Promise<SwrLoad<T>>): SwrEntry<T> {
+function createSwrEntry<T>(now: () => number, ttlMs: number, load: (isFresh: boolean) => Promise<SwrLoad<T>>): SwrEntry<T> {
   let cached: null | SwrCached<T> = null;
   let inFlight: null | Promise<T> = null;
   let generation = 0;
 
-  async function loadFresh(started: number): Promise<T> {
+  async function loadFresh(started: number, isFresh: boolean): Promise<T> {
     try {
-      const result = await load();
+      const result = await load(isFresh);
 
       if (!result.ok) {
         return result.isFallbackPreferred ? result.fallback : (cached?.value ?? result.fallback);
@@ -355,19 +337,19 @@ function createSwrEntry<T>(now: () => number, ttlMs: number, load: () => Promise
     }
   }
 
-  function refresh(): Promise<T> {
-    inFlight ??= loadFresh(generation);
+  function refresh(isFresh: boolean): Promise<T> {
+    inFlight ??= loadFresh(generation, isFresh);
 
     return inFlight;
   }
 
   function get(isFresh = false): Promise<T> {
     if (isFresh || !cached) {
-      return refresh();
+      return refresh(isFresh);
     }
 
     if (now() - cached.at >= ttlMs) {
-      void refresh().catch(() => {});
+      void refresh(false).catch(() => {});
     }
 
     return Promise.resolve(cached.value);
@@ -395,7 +377,7 @@ export function parseLoginStatus(stdout: string, stderr: string, code: null | nu
   const line = firstNonEmptyLine(stdout) || firstNonEmptyLine(stderr);
 
   if (code !== 0) {
-    return { signedIn: false, summary: line || 'Not signed in.' };
+    return { signedIn: false, summary: line };
   }
 
   if (line.toLowerCase().startsWith('signed in as ')) {
@@ -416,7 +398,7 @@ export function parseLoginStatus(stdout: string, stderr: string, code: null | nu
     }
   }
 
-  return { signedIn: true, summary: line || 'Signed in.' };
+  return { signedIn: true, summary: line };
 }
 
 /**
@@ -487,7 +469,7 @@ export function parseConversationsOutput(stdout: string): ConversationsSnapshot 
         modified,
         size,
         status,
-        title: (rest.join(' ') || '(untitled)').trim(),
+        title: rest.join(' ').trim(),
       });
     }
   }
@@ -511,7 +493,7 @@ function toPreviewItem(id: string, columns: readonly string[], cells: readonly s
     id,
     modified: cells[columns.indexOf('MODIFIED')] ?? '',
     size: cells[columns.indexOf('SIZE')] ?? '',
-    title: (titleAt === -1 ? '' : cells.slice(titleAt).join(' ')) || '(untitled)',
+    title: titleAt === -1 ? '' : cells.slice(titleAt).join(' '),
   };
 }
 
@@ -567,6 +549,7 @@ export function parseConversationsPreview(stdout: string): ConversationsPreview 
  * @returns Parsed Remote Control status.
  */
 export function parseRemoteControlStatus(output: string): RemoteControlStatus {
+  let account = '';
   let rawStatus = 'unknown';
   let instanceName = '';
   let instanceUrl = '';
@@ -575,7 +558,9 @@ export function parseRemoteControlStatus(output: string): RemoteControlStatus {
   for (const rawLine of output.split(/\r?\n/)) {
     const line = rawLine.trim();
 
-    if (line.startsWith('Daemon status:')) {
+    if (line.startsWith('Signed in as:')) {
+      account = line.slice('Signed in as:'.length).trim();
+    } else if (line.startsWith('Daemon status:')) {
       rawStatus = line.slice('Daemon status:'.length).trim();
     } else if (line.startsWith('Instance name:')) {
       const value = line.slice('Instance name:'.length).trim();
@@ -592,10 +577,11 @@ export function parseRemoteControlStatus(output: string): RemoteControlStatus {
 
   return {
     active: normalized === 'active' || normalized === 'running',
+    ...(account && { account }),
     instanceName: instanceName.toLowerCase().startsWith('not assigned') ? '' : instanceName,
     ...(HTTPS_URL.test(instanceUrl) && { instanceUrl }),
     logHint,
-    rawStatus: DAEMON_STATES.has(normalized) ? rawStatus : `Could not read the daemon status: ${rawStatus}`,
+    rawStatus,
   };
 }
 
@@ -827,22 +813,25 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     try {
       report = JSON.parse(run.stdout);
     } catch {
-      return { message: firstNonEmptyLine(run.stderr) || 'agy returned no plugin report.', ok: false };
+      return { message: firstNonEmptyLine(run.stderr) || t('tools.plugins.no-report'), ok: false };
     }
 
     const parsed = validationSchema.safeParse(report);
 
     if (!parsed.success) {
-      return { message: 'Unrecognized plugin validation report.', ok: false };
+      return { message: t('tools.plugins.bad-report'), ok: false };
     }
 
     const { findings } = parsed.data;
 
     const ok = run.code === 0 && findings.every((finding) => finding.severity === 'note');
-    const summary = ok ? 'Strict validation passed.' : 'Strict validation failed.';
-    const lines = findings.map(({ file, message, severity }) => `${severity}: ${file} — ${message}`);
+    const details = findings.map(({ file, message, severity }) => `\n${severity}: ${file} — ${message}`).join('');
 
-    return { message: [summary, ...lines].join('\n'), ok };
+    const message = ok
+      ? t('tools.plugins.validation-passed', { details })
+      : t('tools.plugins.validation-failed', { details });
+
+    return { message, ok };
   }
 
   async function readPreview(args: readonly string[], action: string): Promise<SwrLoad<ConversationsPreviewResult>> {
@@ -865,7 +854,7 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     return activeLogin ? activeLogin.status() : lastLogin;
   }
 
-  async function readAccount(late: Promise<typeof LATE>): Promise<SwrLoad<AccountSnapshot>> {
+  async function readAccount(late: Promise<typeof LATE>, isFresh: boolean): Promise<SwrLoad<AccountSnapshot>> {
     const binary = await options.locate();
 
     if (!binary) {
@@ -873,7 +862,7 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
         isUncached: true,
         ok: true,
         value: {
-          auth: { signedIn: false, summary: MISSING_AGY_MESSAGE },
+          auth: { error: MISSING_AGY_MESSAGE, signedIn: false, summary: '' },
           binaryPath: null,
           credits: null,
           installed: false,
@@ -885,14 +874,15 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
 
     // `/usage` and `login --status` run together; `/credits` only for a signed-in user.
     const [usageOrLate, statusRun] = await Promise.all([
-      Promise.race([options.usage.get(), late]),
+      Promise.race([options.usage.get(isFresh && !activeLogin), late]),
       options.runArgs(binary, ['login', '--status'], COMMAND_TIMEOUT_MS),
     ]);
 
     const usage = usageOrLate === LATE ? USAGE_LATE : usageOrLate;
 
     if (statusRun.kind !== 'exited') {
-      const auth: AuthStatus = { signedIn: false, summary: summarizeRun(statusRun, 'login --status').message };
+      const auth: AuthStatus = { error: summarizeRun(statusRun, 'login --status').message, signedIn: false, summary: '' };
+
       const value = { auth, binaryPath: binary.path, credits: null, installed: true, login: currentLogin(), usage };
 
       return { fallback: value, ok: false };
@@ -910,11 +900,11 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
       : { ok: true, value };
   }
 
-  async function loadAccount(): Promise<SwrLoad<AccountSnapshot>> {
+  async function loadAccount(isFresh: boolean): Promise<SwrLoad<AccountSnapshot>> {
     const { clear, late } = deadline(ACCOUNT_READ_MAX_MS);
 
     try {
-      return await readAccount(late);
+      return await readAccount(late, isFresh);
     } finally {
       clear();
     }

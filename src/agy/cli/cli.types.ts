@@ -1,3 +1,4 @@
+import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { Readable } from 'node:stream';
 
 /**
@@ -73,7 +74,7 @@ export type AgyLoginState =
     /**
      * Error detail explaining why sign-in did not complete.
      */
-    readonly message: string;
+    readonly message: Message;
     /**
      * The discriminant.
      */

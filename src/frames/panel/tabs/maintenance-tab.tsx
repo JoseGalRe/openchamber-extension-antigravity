@@ -1,5 +1,7 @@
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show, useContext } from 'solid-js';
 
+import { MAINTENANCE_COMPLETED, MAINTENANCE_FAILED } from '../../locale/locale.messages.ts';
+import { Locale } from '../../locale/locale.ts';
 import {
   Button,
   Card,
@@ -12,6 +14,7 @@ import {
 } from '../../ui/ui.tsx';
 
 import type { CommandActionResult, ConversationsPreview } from '../../../agy/commands/commands.types.ts';
+import type { Translator } from '../../../openchamber/i18n/i18n.types.ts';
 import type { CleanPreviewOptions, ServiceResult } from '../../service-client/service-client.types.ts';
 import type { ActionFeedback, ResourceState } from '../../ui/ui.types.ts';
 import type {
@@ -34,16 +37,9 @@ const PREVIEW_SHOWN = 5;
 
 const LOADING = { status: 'loading' } as const;
 
-const AGE_OPTIONS = [
-  { id: 'any', label: 'Any age' },
-  { id: '7d', label: '7 days' },
-  { id: '14d', label: '14 days' },
-  { id: '30d', label: '30 days' },
-  { id: '90d', label: '90 days' },
-] as const;
+const AGE_DAYS = [7, 14, 30, 90] as const;
 
 const SIZE_OPTIONS = [
-  { id: 'any', label: 'Any size' },
   { id: '10MB', label: '10 MB' },
   { id: '50MB', label: '50 MB' },
   { id: '100MB', label: '100 MB' },
@@ -55,8 +51,16 @@ const SIZE_OPTIONS = [
  */
 const KEEP_PATTERN = /^\d{0,4}$/u;
 
-function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+function conversationTitle(title: string, t: Translator): string {
+  return title || t('maintenance.untitled');
+}
+
+function countLabel(count: number, noun: 'backup' | 'conversation', t: Translator): string {
+  const word = noun === 'backup'
+    ? (count === 1 ? t('maintenance.count.backup') : t('maintenance.count.backups'))
+    : (count === 1 ? t('maintenance.count.conversation') : t('maintenance.count.conversations'));
+
+  return `${count} ${word}`;
 }
 
 /**
@@ -67,10 +71,12 @@ function countLabel(count: number, noun: string): string {
  * @returns Rendered preview list.
  */
 function PreviewList(props: PreviewListProps): JSX.Element {
+  const { t } = useContext(Locale);
+
   return (
     <Show fallback={<p class="empty-state">{props.emptyText}</p>} when={props.preview.items.length > 0}>
       <p class="outcome num">
-        <strong>{countLabel(props.preview.count, 'conversation')}</strong>
+        <strong>{countLabel(props.preview.count, 'conversation', t)}</strong>
 
         {`, ${props.preview.totalSize}`}
       </p>
@@ -79,7 +85,7 @@ function PreviewList(props: PreviewListProps): JSX.Element {
         <For each={props.preview.items.slice(0, PREVIEW_SHOWN)}>
           {(item) => (
             <li class="preview-item">
-              <span class="truncate conversation-title">{item.title}</span>
+              <span class="truncate conversation-title">{conversationTitle(item.title, t)}</span>
 
               <span class="num muted conversation-meta">{`${item.size} · ${item.modified}`}</span>
             </li>
@@ -88,7 +94,7 @@ function PreviewList(props: PreviewListProps): JSX.Element {
       </ul>
 
       <Show when={props.preview.items.length > PREVIEW_SHOWN}>
-        <p class="outcome muted">{`and ${props.preview.items.length - PREVIEW_SHOWN} more`}</p>
+        <p class="outcome muted">{t('maintenance.preview-more', { count: props.preview.items.length - PREVIEW_SHOWN })}</p>
       </Show>
     </Show>
   );
@@ -103,6 +109,8 @@ function PreviewList(props: PreviewListProps): JSX.Element {
  * @returns Rendered Maintenance workspace.
  */
 export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
+  const { notify, t } = useContext(Locale);
+
   const [isBusy, setBusy] = createSignal(false);
   const [page, setPage] = createSignal(1);
   const [confirming, setConfirming] = createSignal<MaintenanceConfirm | null>(null);
@@ -148,7 +156,13 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
   function rangeLabel(total: number): string {
     const end = Math.min(currentPage() * PAGE_SIZE, total);
 
-    return `${pageStart() + 1}–${end} of ${total} · Page ${currentPage()} / ${totalPages()}`;
+    return t('maintenance.page-range', {
+      end,
+      page: currentPage(),
+      pages: totalPages(),
+      start: pageStart() + 1,
+      total,
+    });
   }
 
   function feedbackIn(area: MaintenanceArea): ActionFeedback | null {
@@ -200,6 +214,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
       return;
     }
 
+    notify(result.value.ok ? MAINTENANCE_COMPLETED : MAINTENANCE_FAILED);
     setFeedback({ area, feedback: { ok: result.value.ok, text: result.value.message } });
 
     // Any change to the conversations makes both previews stale: they listed what was on disk before it.
@@ -215,28 +230,28 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         action={(
           <div class="label-hidden">
             <Select
-              label="Sort conversations"
+              label={t('maintenance.saved.sort')}
               onChange={(value) => {
                 setPage(1);
                 props.onChangeSort(value === 'age' ? 'age' : 'size');
               }}
               options={[
-                { id: 'size', label: 'Largest first' },
-                { id: 'age', label: 'Oldest first' },
+                { id: 'size', label: t('maintenance.saved.largest-first') },
+                { id: 'age', label: t('maintenance.saved.oldest-first') },
               ]}
               value={props.sort}
             />
           </div>
         )}
-        title="Saved Conversations"
+        title={t('maintenance.saved.title')}
         wide={true}>
-        <ResourceView errorTitle="Conversations unavailable" lines={4} resource={props.conversations}>
+        <ResourceView errorTitle={t('maintenance.saved.unavailable')} lines={4} resource={props.conversations}>
           {(conversations) => (
             <Card>
               <span class="num">
                 <strong>{conversations().totalCount}</strong>
 
-                {' conversations · '}
+                {` ${t('maintenance.count.conversations')} · `}
 
                 <strong>{conversations().totalSize}</strong>
               </span>
@@ -244,14 +259,14 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
               <Outcome feedback={feedbackIn('list')} />
 
               <Show
-                fallback={<p class="empty-state">No saved agy conversations on disk.</p>}
+                fallback={<p class="empty-state">{t('maintenance.saved.empty')}</p>}
                 when={conversations().items.length > 0}>
                 <div class="item-list">
                   <For each={pagedItems()} keyed={(item) => item.id}>
                     {(item) => (
                       <div class="item-row conversation-row">
                         <div class="row">
-                          <strong class="truncate conversation-title">{item().title}</strong>
+                          <strong class="truncate conversation-title">{conversationTitle(item().title, t)}</strong>
 
                           <span class="num muted conversation-meta">{item().size}</span>
                         </div>
@@ -261,18 +276,18 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
 
                           <div class="row-start">
                             <Button
-                              ariaLabel={`Compact ${item().title}`}
+                              ariaLabel={`${t('maintenance.compact')} ${conversationTitle(item().title, t)}`}
                               disabled={isBusy()}
-                              label="Compact"
+                              label={t('maintenance.compact')}
                               onClick={() => void runAction('list', props.api.compactConversations({ ids: [item().id] }))}
                               size="sm"
                               variant="outline"
                             />
 
                             <Button
-                              ariaLabel={`Delete ${item().title}`}
+                              ariaLabel={`${t('maintenance.delete')} ${conversationTitle(item().title, t)}`}
                               disabled={isBusy()}
-                              label="Delete"
+                              label={t('maintenance.delete')}
                               onClick={() => setConfirming(`delete:${item().id}`)}
                               size="sm"
                               variant="destructive"
@@ -283,8 +298,8 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                         <Show when={confirming() === `delete:${item().id}`}>
                           <ConfirmRow
                             busy={isBusy()}
-                            confirmLabel="Delete"
-                            message={`Delete "${item().title}" (${item().size})?`}
+                            confirmLabel={t('maintenance.delete')}
+                            message={`${t('maintenance.delete')} "${conversationTitle(item().title, t)}" (${item().size})?`}
                             onCancel={() => setConfirming(null)}
                             onConfirm={() => void runAction('list', props.api.cleanConversations({ ids: [item().id] }))}
                           />
@@ -301,7 +316,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                     <div class="row-start">
                       <Button
                         disabled={currentPage() <= 1}
-                        label="Previous"
+                        label={t('maintenance.previous')}
                         onClick={() => setPage(currentPage() - 1)}
                         size="sm"
                         variant="outline"
@@ -309,7 +324,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
 
                       <Button
                         disabled={currentPage() >= totalPages()}
-                        label="Next"
+                        label={t('maintenance.next')}
                         onClick={() => setPage(currentPage() + 1)}
                         size="sm"
                         variant="outline"
@@ -323,33 +338,36 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         </ResourceView>
       </Section>
 
-      <Section title="Clean Up">
+      <Section title={t('maintenance.cleanup.title')}>
         <Card>
           <div class="filter-grid">
             <Select
-              label="Older than"
+              label={t('maintenance.cleanup.older-than')}
               onChange={(value) => {
                 setAge(value);
                 clearPreview('clean');
               }}
-              options={[...AGE_OPTIONS]}
+              options={[
+                { id: 'any', label: t('maintenance.cleanup.any-age') },
+                ...AGE_DAYS.map((count) => ({ id: `${count}d`, label: t('maintenance.cleanup.days', { count }) })),
+              ]}
               value={age()}
             />
 
             <Select
-              label="Minimum size"
+              label={t('maintenance.cleanup.minimum-size')}
               onChange={(value) => {
                 setMinSize(value);
                 clearPreview('clean');
               }}
-              options={[...SIZE_OPTIONS]}
+              options={[{ id: 'any', label: t('maintenance.cleanup.any-size') }, ...SIZE_OPTIONS]}
               value={minSize()}
             />
 
             <TextField
-              error={isKeepValid() ? '' : 'Enter a whole number.'}
+              error={isKeepValid() ? '' : t('maintenance.cleanup.invalid-count')}
               inputMode="numeric"
-              label="Keep newest (0 for none)"
+              label={t('maintenance.cleanup.keep-newest')}
               maxLength={4}
               onChange={(value) => {
                 setKeepText(value);
@@ -362,7 +380,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
           <div class="row-start">
             <Button
               disabled={isBusy() || !canPreviewClean() || cleanPreview()?.status === 'loading'}
-              label="Preview"
+              label={t('maintenance.preview')}
               onClick={() => void loadPreview('clean', props.api.previewClean(cleanOptions()))}
               size="sm"
               variant="outline"
@@ -371,16 +389,16 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
 
           <Show when={cleanPreview()}>
             {(state) => (
-              <ResourceView errorTitle="Preview failed" lines={3} resource={state()}>
+              <ResourceView errorTitle={t('maintenance.preview-failed')} lines={3} resource={state()}>
                 {(preview) => (
                   <>
-                    <PreviewList emptyText="No conversations match these filters." preview={preview()} />
+                    <PreviewList emptyText={t('maintenance.cleanup.no-matches')} preview={preview()} />
 
                     <Show when={preview().items.length > 0}>
                       <div class="row-start">
                         <Button
                           disabled={isBusy()}
-                          label={`Delete ${countLabel(preview().items.length, 'conversation')}`}
+                          label={`${t('maintenance.delete')} ${countLabel(preview().items.length, 'conversation', t)}`}
                           onClick={() => setConfirming('clean')}
                           size="sm"
                           variant="destructive"
@@ -391,9 +409,9 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                     <Show when={confirming() === 'clean'}>
                       <ConfirmRow
                         busy={isBusy()}
-                        confirmLabel="Delete"
+                        confirmLabel={t('maintenance.delete')}
                         message={
-                          `Permanently delete ${countLabel(preview().items.length, 'conversation')} (${preview().totalSize})?`
+                          `${t('maintenance.cleanup.delete-permanently')} ${countLabel(preview().items.length, 'conversation', t)} (${preview().totalSize})?`
                         }
                         onCancel={() => setConfirming(null)}
                         onConfirm={() => {
@@ -413,16 +431,16 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         </Card>
       </Section>
 
-      <Section title="Compact">
+      <Section title={t('maintenance.compact')}>
         <Card>
           <p class="outcome muted">
-            Compaction shrinks idle conversations. agy keeps each original as a backup you can restore.
+            {t('maintenance.compaction.description')}
           </p>
 
           <div class="row-start">
             <Button
               disabled={isBusy() || compactPreview()?.status === 'loading'}
-              label="Preview compaction"
+              label={t('maintenance.compaction.preview')}
               onClick={() => void loadPreview('compact', props.api.previewCompact({}))}
               size="sm"
               variant="outline"
@@ -431,16 +449,16 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
 
           <Show when={compactPreview()}>
             {(state) => (
-              <ResourceView errorTitle="Preview failed" lines={3} resource={state()}>
+              <ResourceView errorTitle={t('maintenance.preview-failed')} lines={3} resource={state()}>
                 {(preview) => (
                   <>
-                    <PreviewList emptyText="No idle conversations to compact." preview={preview()} />
+                    <PreviewList emptyText={t('maintenance.compaction.empty')} preview={preview()} />
 
                     <Show when={preview().items.length > 0}>
                       <div class="row-start">
                         <Button
                           disabled={isBusy()}
-                          label={`Compact ${countLabel(preview().items.length, 'conversation')}`}
+                          label={`${t('maintenance.compact')} ${countLabel(preview().items.length, 'conversation', t)}`}
                           onClick={() => setConfirming('compact')}
                           size="sm"
                           variant="default"
@@ -451,11 +469,10 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                     <Show when={confirming() === 'compact'}>
                       <ConfirmRow
                         busy={isBusy()}
-                        confirmLabel="Compact"
+                        confirmLabel={t('maintenance.compact')}
                         confirmVariant="default"
                         message={
-                          `Compact ${countLabel(preview().items.length, 'conversation')} (${preview().totalSize})? `
-                          + 'The originals are kept as backups.'
+                          `${t('maintenance.compact')} ${countLabel(preview().items.length, 'conversation', t)} (${preview().totalSize})? ${t('maintenance.compaction.originals')}`
                         }
                         onCancel={() => setConfirming(null)}
                         onConfirm={() => {
@@ -475,21 +492,21 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         </Card>
       </Section>
 
-      <Section title="Pre-compact Backups" wide={true}>
-        <ResourceView errorTitle="Backups unavailable" lines={3} resource={props.backups}>
+      <Section title={t('maintenance.backups.title')} wide={true}>
+        <ResourceView errorTitle={t('maintenance.backups.unavailable')} lines={3} resource={props.backups}>
           {(backups) => (
             <Card>
-              <Show fallback={<p class="empty-state">No pre-compact backups.</p>} when={backups().items.length > 0}>
+              <Show fallback={<p class="empty-state">{t('maintenance.backups.empty')}</p>} when={backups().items.length > 0}>
                 <div class="row">
                   <span class="num">
-                    <strong>{countLabel(backups().count, 'backup')}</strong>
+                    <strong>{countLabel(backups().count, 'backup', t)}</strong>
 
                     {` · ${backups().totalSize}`}
                   </span>
 
                   <Button
                     disabled={isBusy()}
-                    label="Delete all backups"
+                    label={t('maintenance.backups.delete-all')}
                     onClick={() => setConfirming('delete-backups')}
                     size="sm"
                     variant="destructive"
@@ -499,10 +516,9 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                 <Show when={confirming() === 'delete-backups'}>
                   <ConfirmRow
                     busy={isBusy()}
-                    confirmLabel="Delete"
+                    confirmLabel={t('maintenance.delete')}
                     message={
-                      `Delete ${countLabel(backups().count, 'backup')} (${backups().totalSize})? `
-                      + 'The compacted conversations stay, but can no longer be restored.'
+                      `${t('maintenance.delete')} ${countLabel(backups().count, 'backup', t)} (${backups().totalSize})? ${t('maintenance.backups.warning')}`
                     }
                     onCancel={() => setConfirming(null)}
                     onConfirm={() => void runAction('backups', props.api.deleteBackups())}
@@ -514,7 +530,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                     {(item) => (
                       <div class="item-row conversation-row">
                         <div class="row">
-                          <strong class="truncate conversation-title">{item().title}</strong>
+                          <strong class="truncate conversation-title">{conversationTitle(item().title, t)}</strong>
 
                           <span class="num muted conversation-meta">{item().size}</span>
                         </div>
@@ -523,9 +539,9 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                           <span class="muted mono conversation-meta">{item().modified}</span>
 
                           <Button
-                            ariaLabel={`Restore ${item().title}`}
+                            ariaLabel={`${t('maintenance.backups.restore')} ${conversationTitle(item().title, t)}`}
                             disabled={isBusy()}
-                            label="Restore"
+                            label={t('maintenance.backups.restore')}
                             onClick={() => void runAction('backups', props.api.undoCompact([item().id]))}
                             size="sm"
                             variant="outline"

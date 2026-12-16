@@ -9,7 +9,8 @@ import type {
   PluginItem,
   RemoteControlStatus,
 } from '../../agy/commands/commands.types.ts';
-import type { AntigravityApi, ServiceResult } from '../service-client/service-client.types.ts';
+import type { LocaleHost } from '../locale/locale.types.ts';
+import type { AntigravityApi, FrameServiceHost, ServiceResult } from '../service-client/service-client.types.ts';
 import type { ActionFeedback, ResourceState } from '../ui/ui.types.ts';
 import type { HostClient } from '@openchamber/sdk';
 
@@ -21,7 +22,7 @@ export type PanelTabId = 'account' | 'diagnostics' | 'maintenance' | 'tools';
 /**
  * The part of OpenChamber's frame host the Panel uses: the local service, opening links, and the clipboard.
  */
-export type PanelHost = Pick<HostClient, 'openUrl' | 'serviceRequest' | 'writeClipboard'>;
+export type PanelHost = FrameServiceHost & LocaleHost & Pick<HostClient, 'openUrl' | 'writeClipboard'>;
 
 /**
  * Resources the Panel reads from the local service, each with its own load state and request sequence.

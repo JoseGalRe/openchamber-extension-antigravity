@@ -1,6 +1,8 @@
 import { quotaProviderSchemasV1 } from '@openchamber/sdk/schemas';
 import { describe, expect, it } from 'vite-plus/test';
 
+import spanish from '../i18n/locales/es.json' with { type: 'json' };
+
 import { failedCard, usageCard } from './usage-card.ts';
 
 import type { UsageGroup } from '../../agy/usage/usage.types.ts';
@@ -50,6 +52,46 @@ function expectParses(card: unknown): void {
 }
 
 describe('usageCard', () => {
+  it('localizes window names without changing bucket ids, ordering, measurements or literal group names', () => {
+    const reading = {
+      groups: [...GROUPS, {
+        buckets: [{ id: 'extra-5h', remaining_fraction: 0.5, window: '5h' }],
+        name: 'Custom group',
+      }],
+      ok: true,
+    } as const;
+
+    const card = usageCard(reading, 'es');
+    const fallback = usageCard(reading, 'und-x-test');
+
+    expectParses(card);
+    expect(card.planLabel).toBe(spanish.quota.plan);
+
+    expect(Object.keys(card.usage?.windows ?? {})).toEqual([
+      'Gemini (5h)',
+      `Gemini (${spanish.quota.weekly})`,
+      `${spanish.quota.others} (5h)`,
+      'Custom group (5h)',
+    ]);
+
+    expect(fallback.planLabel).toBe('Gemini models');
+    expect(Object.values(card.usage?.windows ?? {})).toEqual(Object.values(fallback.usage?.windows ?? {}));
+  });
+
+  it('keeps a measured empty window when a sibling share is unknown', () => {
+    const unknown = { id: 'gemini-weekly', window: 'weekly' };
+    const empty = { id: 'gemini-5h', remaining_fraction: 0, window: '5h' };
+    const card = usageCard({ groups: [{ buckets: [unknown, empty], name: 'Gemini' }], ok: true });
+
+    expectParses(card);
+    expect(card.usage?.windows).toEqual({ 'Gemini (5h)': { resetAt: null, usedPercent: 100, windowSeconds: 18_000 } });
+
+    expect(usageCard({ groups: [{ buckets: [unknown], name: 'Gemini' }], ok: true })).toMatchObject({
+      error: 'agy could not determine the remaining quota.',
+      ok: false,
+    });
+  });
+
   it('shows the Gemini group’s 5-hour and weekly windows, and the other groups as windows of their own', () => {
     const card = usageCard({ groups: GROUPS, ok: true });
 

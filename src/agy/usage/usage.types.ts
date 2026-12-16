@@ -1,3 +1,4 @@
+import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
 
 /**
@@ -9,9 +10,9 @@ export type UsageBucket = {
    */
   readonly id: string;
   /**
-   * The share of the window left, from 0 to 1.
+   * The share of the window left, from 0 to 1. Omitted when `agy` cannot determine it.
    */
-  readonly remaining_fraction: number;
+  readonly remaining_fraction?: number | undefined;
   /**
    * When the window resets, as an ISO 8601 time. A window not used yet resets at `1970-01-01T00:00:00Z`, or has no
    * `reset_time` at all (the Claude and GPT group on agy 1.5.27).
@@ -63,7 +64,7 @@ export type UsageReadingFailed = {
   /**
    * Why there is no answer, written for the user.
    */
-  readonly error: string;
+  readonly error: Message;
   /**
    * Whether an `agy` was found at all: `false` means it is not installed where the Service looks.
    */
@@ -194,7 +195,7 @@ export type HelpProbe = {
    * probe.markUnfit(binary, answer.error);
    * ```
    */
-  readonly markUnfit: (binary: AgyBinary, error: string) => void;
+  readonly markUnfit: (binary: AgyBinary, error: Message) => void;
 };
 
 /**
@@ -204,6 +205,8 @@ export type UsageReader = {
   /**
    * Shares an in-flight read and keeps its result for `READING_TTL_MS`.
    *
+   * @param isFresh Skip an already completed reading for a manual refresh.
+   *
    * @example
    * ```ts
    * const reading = await usage.get();
@@ -211,7 +214,7 @@ export type UsageReader = {
    *
    * @returns The reading, including failures.
    */
-  readonly get: () => Promise<UsageReading>;
+  readonly get: (isFresh?: boolean) => Promise<UsageReading>;
   /**
    * Forgets the last reading and detaches any pending read, keeping the CLI build checks.
    *
@@ -253,7 +256,7 @@ export type ProbeUnfit = {
   /**
    * Why, written for the user.
    */
-  readonly error: string;
+  readonly error: Message;
   /**
    * The discriminant.
    */
@@ -290,7 +293,7 @@ export type CommandFailed = {
   /**
    * Why, written for the user.
    */
-  readonly error: string;
+  readonly error: Message;
   /**
    * The discriminant.
    */
@@ -358,5 +361,5 @@ export type NativeUsageUnanswered = {
   /**
    * Why, written for the user.
    */
-  readonly error: string;
+  readonly error: Message;
 };

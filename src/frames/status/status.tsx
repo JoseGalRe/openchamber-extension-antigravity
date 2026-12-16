@@ -1,5 +1,7 @@
-import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 
+import { PANEL_FAILED } from '../locale/locale.messages.ts';
+import { createLocale, Locale, signedOutSummary } from '../locale/locale.ts';
 import { createAntigravityApi, formatQuotaMeters } from '../service-client/service-client.ts';
 import { AntigravityMark, IconButton, Meter, OpenPanelIcon, Outcome, RefreshIcon, SkeletonLines } from '../ui/ui.tsx';
 
@@ -19,8 +21,6 @@ const ACCOUNT_POLL_MS = 60_000;
  */
 const PANEL_SURFACE = 'plugin:antigravity';
 
-const OPEN_PANEL_FAILED = 'OpenChamber could not open the Antigravity panel.';
-
 /**
  * Compact Work Status section: a toolbar with the sign-in state and small actions, a low-quota line when a window is
  * at 90% or more, and the first two quota meters. It reads the account every minute while visible.
@@ -32,9 +32,17 @@ const OPEN_PANEL_FAILED = 'OpenChamber could not open the Antigravity panel.';
 export function StatusSection(props: StatusSectionProps): JSX.Element {
   // The host is connected once in `main.tsx` and never replaced: the client is built from it once.
   const host = untrack(() => props.host);
+
+  const locale = createLocale(host);
+
+  const { t } = locale;
   const api = createAntigravityApi(host);
 
   let reportedHeight = 0;
+
+  createEffect(() => t('status.title'), (title) => {
+    document.title = title;
+  });
 
   // The manifest's height is only where the section starts: the frame asks for its content's height whenever it
   // changes (touch-sized buttons, the low-quota line), so it never scrolls. A refused height leaves the frame as is.
@@ -55,7 +63,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
   });
 
   const [account, setAccount] = createSignal<AccountSnapshot | null>(null);
-  const [error, setError] = createSignal<null | string>(null);
+  const [error, setError] = createSignal<ActionFeedback | null>(null);
   const [inFlight, setInFlight] = createSignal(0);
 
   let sequence = 0;
@@ -65,29 +73,23 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
   function readPrimaryMeters(): readonly QuotaMeterItem[] {
     const current = account();
 
-    return current ? formatQuotaMeters(current.usage).slice(0, 2) : [];
+    return current ? formatQuotaMeters(current.usage, locale.language).slice(0, 2) : [];
   }
 
   const primaryMeters = createMemo(readPrimaryMeters);
 
   // Text, not the meter's color alone: every primary window at 90% or more, with when it resets. It takes the account
   // line's place, since the section's 144 px fit one line under the toolbar.
-  const lowQuota = createMemo(() =>
-    primaryMeters()
+  const lowQuota = createMemo(() => {
+    return primaryMeters()
       .filter((item) => item.tone === 'error')
-      .map((item) => `${item.label} ${item.usedPercent}% used · ${item.resetLabel}`)
-      .join('; '));
+      .map((item) => `${item.label} ${item.usedPercent}% ${t('quota.used')} · ${item.resetLabel}`)
+      .join('; ');
+  });
 
-  function readErrorFeedback(): ActionFeedback | null {
-    const message = error();
-
-    return message === null ? null : { ok: false, text: message };
-  }
-
-  const errorFeedback = createMemo(readErrorFeedback);
-
-  const statusTone = (): StatusTone =>
-    account()?.installed && account()?.auth.signedIn ? 'success' : 'warning';
+  const statusTone = (): StatusTone => {
+    return account()?.installed && account()?.auth.signedIn ? 'success' : 'warning';
+  };
 
   const statusLabel = (): string => {
     const current = account();
@@ -97,10 +99,10 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
     }
 
     if (!current.installed) {
-      return 'CLI missing';
+      return t('status.cli-missing');
     }
 
-    return current.auth.signedIn ? 'Connected' : 'Signed out';
+    return current.auth.signedIn ? t('status.connected') : t('account.signed-out');
   };
 
   // Only the answer to the latest read is applied; the spinner stops when the last read in flight ends.
@@ -127,7 +129,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
       setError(null);
       setAccount(result.value);
     } else {
-      setError(result.message);
+      setError({ ok: false, text: result.message });
     }
   }
 
@@ -135,7 +137,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
     try {
       await host.openSurface(PANEL_SURFACE);
     } catch {
-      setError(OPEN_PANEL_FAILED);
+      setError(PANEL_FAILED);
     }
   }
 
@@ -194,11 +196,15 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
         </div>
 
         <div class="status-actions">
-          <IconButton disabled={inFlight() > 0} label="Refresh" onClick={() => void refresh(true)} turning={inFlight() > 0}>
+          <IconButton
+            disabled={inFlight() > 0}
+            label={t('common.refresh')}
+            onClick={() => void refresh(true)}
+            turning={inFlight() > 0}>
             <RefreshIcon />
           </IconButton>
 
-          <IconButton label="Open Antigravity panel" onClick={() => void openPanel()}>
+          <IconButton label={t('status.open-panel')} onClick={() => void openPanel()}>
             <OpenPanelIcon />
           </IconButton>
         </div>
@@ -206,22 +212,24 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
 
       <Show when={lowQuota()}>
         {(text) => (
-          <p class="status-warning truncate" role="status" title={`Low quota: ${text()}`}>
-            <strong>Low quota:</strong>
+          <p class="status-warning truncate" role="status" title={`${t('status.low-quota')} ${text()}`}>
+            <strong>{t('status.low-quota')}</strong>
 
             {` ${text()}`}
           </p>
         )}
       </Show>
 
-      <Outcome feedback={errorFeedback()} />
+      <Locale value={locale}>
+        <Outcome feedback={error()} />
+      </Locale>
 
       <Show fallback={<Show when={!error()}><SkeletonLines count={2} /></Show>} when={account()}>
         {(current) => (
           <Show
             fallback={(
               <p class="outcome muted">
-                {current().auth.signedIn ? 'No quota windows reported.' : current().auth.summary}
+                {current().auth.signedIn ? t('quota.empty') : signedOutSummary(current().auth, t)}
               </p>
             )}
             when={primaryMeters().length > 0}>
@@ -233,8 +241,7 @@ export function StatusSection(props: StatusSectionProps): JSX.Element {
                       <span>{item().label}</span>
 
                       <span class="num muted">
-                        {item().usedPercent}
-                        %
+                        {item().usedPercent === null ? t('common.unavailable') : `${item().usedPercent}%`}
                       </span>
                     </div>
 

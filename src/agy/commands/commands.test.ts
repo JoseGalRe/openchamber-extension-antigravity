@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
 import { findAgy, runAgy, runAgyArgs, startAgyLogin } from '../cli/cli.ts';
 import { createHelpProbe, createUsageReader } from '../usage/usage.ts';
 
@@ -152,7 +153,7 @@ describe('parsers', () => {
 
     expect(parseLoginStatus('', '', 0)).toEqual({
       signedIn: true,
-      summary: 'Signed in.',
+      summary: '',
     });
 
     expect(parseLoginStatus('', 'Not authenticated\n', 1)).toEqual({
@@ -162,7 +163,7 @@ describe('parsers', () => {
 
     expect(parseLoginStatus('', '', 1)).toEqual({
       signedIn: false,
-      summary: 'Not signed in.',
+      summary: '',
     });
   });
 
@@ -213,7 +214,7 @@ describe('parsers', () => {
           modified: '2026-12-07 18:03',
           size: '11.1 MB',
           status: 'active',
-          title: '(untitled)',
+          title: '',
         },
       ],
       totalCount: 134,
@@ -281,7 +282,7 @@ describe('parsers', () => {
       count: 2,
       items: [
         { id: 'c19a9bfb-e005-4dbb-9908-c6fd17df0fef', modified: '2026-12-08', size: '29.7 MB', title: 'Review Code' },
-        { id: 'db54e69c-0942-43fa-9977-b774cec29ad1', modified: '2026-12-11', size: '12.0 MB', title: '(untitled)' },
+        { id: 'db54e69c-0942-43fa-9977-b774cec29ad1', modified: '2026-12-11', size: '12.0 MB', title: '' },
       ],
       totalSize: '',
     });
@@ -292,13 +293,13 @@ describe('parsers', () => {
 
     expect(parseConversationsPreview(odd)).toEqual({
       count: 1,
-      items: [{ id, modified: '2026-12-08', size: '', title: '(untitled)' }],
+      items: [{ id, modified: '2026-12-08', size: '', title: '' }],
       totalSize: '',
     });
 
     expect(parseConversationsPreview(`ID  SIZE\n${id}  1 MB\n`)).toEqual({
       count: 1,
-      items: [{ id, modified: '', size: '1 MB', title: '(untitled)' }],
+      items: [{ id, modified: '', size: '1 MB', title: '' }],
       totalSize: '',
     });
 
@@ -310,6 +311,11 @@ describe('parsers', () => {
   });
 
   it('parses remote-control status output', () => {
+    expect(parseRemoteControlStatus('Daemon status: active\nSigned in as: remote@example.com\n')).toMatchObject({
+      account: 'remote@example.com',
+      active: true,
+    });
+
     const inactive = [
       'Daemon status: inactive',
       'Check logs with: journalctl --user -u antigravity-cli-daemon.service -n 50',
@@ -366,7 +372,7 @@ describe('parsers', () => {
       active: false,
       instanceName: '',
       logHint: '',
-      rawStatus: `Could not read the daemon status: ${noBus.slice('Daemon status: '.length).trim()}`,
+      rawStatus: noBus.slice('Daemon status: '.length).trim(),
     });
 
     expect(parseRemoteControlStatus('')).toMatchObject({ active: false, rawStatus: 'unknown' });
@@ -504,7 +510,7 @@ describe('createAgyClient', () => {
     runArgs.mockResolvedValueOnce({ kind: 'timeout' });
 
     await expect(client.getAccount()).resolves.toMatchObject({
-      auth: { signedIn: false, summary: 'agy login --status timed out.' },
+      auth: { error: t('cli.timeout', { action: 'login --status' }), signedIn: false, summary: '' },
       credits: null,
     });
 
@@ -541,7 +547,7 @@ describe('createAgyClient', () => {
     await expect(client.getAccount()).resolves.toMatchObject({ credits: null });
 
     await expect(probe.check(BINARY)).resolves.toMatchObject({
-      error: expect.stringMatching(/did not run \/credits/),
+      error: t('quota.not-command', { label: '/credits' }),
       fit: false,
     });
 
@@ -553,12 +559,12 @@ describe('createAgyClient', () => {
     const missing = makeClient({ locate: () => Promise.resolve(null) });
 
     await expect(missing.client.startLogin()).resolves.toEqual({
-      message: expect.stringMatching(/not installed/),
+      message: t('cli.not-installed'),
       state: 'failed',
     });
 
     await expect(missing.client.submitLoginCode('abc')).resolves.toEqual({
-      message: 'No sign-in is in progress. Start sign-in first.',
+      message: t('account.sign-in.not-started'),
       state: 'failed',
     });
 
@@ -623,7 +629,7 @@ describe('createAgyClient', () => {
       resolve(BINARY);
     }
 
-    await expect(older).resolves.toEqual({ message: 'Sign-in was cancelled or started again.', state: 'failed' });
+    await expect(older).resolves.toEqual({ message: t('account.sign-in.superseded'), state: 'failed' });
     await expect(newer).resolves.toEqual({ state: 'awaiting-code', url: SIGN_IN_URL });
     expect(startLogin).toHaveBeenCalledTimes(1);
 
@@ -703,7 +709,7 @@ describe('createAgyClient', () => {
     runArgs.mockResolvedValueOnce(exited(''));
 
     await expect(client.cleanConversations({ keepRecent: 3 })).resolves.toEqual({
-      message: 'agy conversations clean completed.',
+      message: t('cli.completed', { action: 'conversations clean' }),
       ok: true,
     });
 
@@ -725,7 +731,7 @@ describe('createAgyClient', () => {
     runArgs.mockResolvedValueOnce({ kind: 'failed', message: 'EACCES' });
 
     await expect(client.setRemoteControl({ action: 'start' })).resolves.toEqual({
-      message: 'agy could not start: EACCES',
+      message: t('cli.start-failed', { detail: 'EACCES' }),
       ok: false,
     });
 
@@ -737,7 +743,7 @@ describe('createAgyClient', () => {
     runArgs.mockResolvedValueOnce(exited('', 2));
 
     await expect(client.setRemoteControl({ action: 'stop' })).resolves.toEqual({
-      message: 'agy remote-control stop failed (exit code 2).',
+      message: t('cli.failed', { action: 'remote-control stop', code: '2' }),
       ok: false,
     });
 
@@ -758,7 +764,7 @@ describe('createAgyClient', () => {
     runArgs.mockResolvedValueOnce(exited(JSON.stringify({ findings: [note] })));
 
     await expect(client.validatePlugin(target)).resolves.toEqual({
-      message: 'Strict validation passed.\nnote: plugin.json — no logo',
+      message: t('tools.plugins.validation-passed', { details: '\nnote: plugin.json — no logo' }),
       ok: true,
     });
 
@@ -767,7 +773,9 @@ describe('createAgyClient', () => {
     runArgs.mockResolvedValueOnce(exited(JSON.stringify({ findings: [warning, note] }), 1));
 
     await expect(client.validatePlugin(target)).resolves.toEqual({
-      message: 'Strict validation failed.\nwarning: plugin.json — no version\nnote: plugin.json — no logo',
+      message: t('tools.plugins.validation-failed', {
+        details: '\nwarning: plugin.json — no version\nnote: plugin.json — no logo',
+      }),
       ok: false,
     });
 
@@ -783,13 +791,17 @@ describe('createAgyClient', () => {
     await expect(missing.client.validatePlugin(target)).resolves.toMatchObject({ ok: false });
 
     runArgs.mockResolvedValueOnce({ kind: 'timeout' });
-    await expect(client.validatePlugin(target)).resolves.toEqual({ message: 'agy plugin validate timed out.', ok: false });
+
+    await expect(client.validatePlugin(target)).resolves.toEqual({
+      message: t('cli.timeout', { action: 'plugin validate' }),
+      ok: false,
+    });
 
     runArgs.mockResolvedValueOnce(exited('{}'));
     await expect(client.validatePlugin(target)).resolves.toMatchObject({ ok: false });
 
     runArgs.mockResolvedValueOnce(exited('not a report'));
-    await expect(client.validatePlugin(target)).resolves.toEqual({ message: 'agy returned no plugin report.', ok: false });
+    await expect(client.validatePlugin(target)).resolves.toEqual({ message: t('tools.plugins.no-report'), ok: false });
 
     runArgs.mockResolvedValueOnce({ code: 1, kind: 'exited', stderr: 'Unknown command\nUsage', stdout: '' });
     await expect(client.validatePlugin(target)).resolves.toEqual({ message: 'Unknown command', ok: false });
@@ -799,7 +811,7 @@ describe('createAgyClient', () => {
     const missing = makeClient({ locate: () => Promise.resolve(null) });
 
     await expect(missing.client.previewCleanConversations({ olderThan: '14d' })).resolves.toEqual({
-      message: expect.stringMatching(/not installed/),
+      message: t('cli.not-installed'),
       ok: false,
     });
 
@@ -864,12 +876,12 @@ describe('createAgyClient', () => {
     });
 
     await expect(client.previewCompactConversations({})).resolves.toEqual({
-      message: 'agy conversations compact --dry-run timed out.',
+      message: t('cli.timeout', { action: 'conversations compact --dry-run' }),
       ok: false,
     });
 
     await expect(client.previewCleanConversations({ olderThan: '1d' })).resolves.toEqual({
-      message: 'agy conversations clean --dry-run failed (exit code 3).',
+      message: t('cli.failed', { action: 'conversations clean --dry-run', code: '3' }),
       ok: false,
     });
   });
@@ -930,7 +942,11 @@ describe('createAgyClient', () => {
     const fresh = makeClient();
 
     fresh.runArgs.mockResolvedValueOnce({ kind: 'failed', message: 'ENOENT' });
-    await expect(fresh.client.listCompactBackups()).resolves.toEqual({ message: 'agy could not start: ENOENT', ok: false });
+
+    await expect(fresh.client.listCompactBackups()).resolves.toEqual({
+      message: t('cli.start-failed', { detail: 'ENOENT' }),
+      ok: false,
+    });
   });
 
   it('runs tools commands (models, mcp, plugins)', async () => {
@@ -1296,7 +1312,7 @@ describe('createAgyClient', () => {
 
     await expect(late).resolves.toMatchObject({
       auth: { account: 'new@example.com' },
-      usage: { error: 'agy did not answer /usage in time.' },
+      usage: { error: t('quota.timeout', { label: '/usage' }) },
     });
 
     // The partial read was not cached: the older complete one still answers a cached read.
@@ -1332,7 +1348,7 @@ describe('createAgyClient', () => {
     await expect(slowUsage).resolves.toMatchObject({
       auth: { signedIn: true },
       credits: null,
-      usage: { error: 'agy did not answer /usage in time.', ok: false },
+      usage: { error: t('quota.timeout', { label: '/usage' }), ok: false },
     });
 
     isUsageSlow = false;

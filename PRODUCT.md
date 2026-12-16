@@ -45,7 +45,8 @@ See [access, privacy and branding](docs/terms.md) for the rationale and limits o
   - After a sign-in ends or the panel signs out, discard cached account, quota, model and Remote Control readings.
     Results still in flight belong to the old session. Keep CLI capability checks scoped to the executable build.
   - Every destructive or session-changing action (`logout`, `conversations clean`, `mcp remove`, `plugin uninstall`, etc.) requires inline confirmation (`ConfirmRow`), never modal dialogs.
-  - UI copy is English-only (matching Kiro and OpenChamber).
+  - Follow the host language for panel and Work Status labels (English and Spanish). Keep CLI output verbatim.
+  - Show the service machine and Remote Control identity in Account. Keep them out of compact summaries and notifications.
   - Node built-ins only (`node:*`) in the service; 100% test coverage threshold via `pnpm ready` (`vp check --no-fmt && pnpm run eslint:check && pnpm run cspell:check && pnpm run zip && vp test --coverage`).
 
 ## Brand Commitments

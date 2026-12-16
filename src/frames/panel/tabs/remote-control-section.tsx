@@ -1,5 +1,8 @@
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { createSignal, onCleanup, Show, useContext } from 'solid-js';
 
+import { DAEMON_STATES } from '../../../openchamber/i18n/i18n.messages.ts';
+import { messageText } from '../../../openchamber/i18n/i18n.ts';
+import { Locale } from '../../locale/locale.ts';
 import { httpsUrlOf } from '../../service-client/service-client.ts';
 import { Badge, Button, Card, ConfirmRow, FieldRow, Outcome, ResourceView, Section, TextField, Toggle } from '../../ui/ui.tsx';
 
@@ -18,6 +21,14 @@ import type { JSX } from '@solidjs/web';
  * @returns Rendered Remote Control section, spanning both columns of a wide tab.
  */
 export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Element {
+  const { t } = useContext(Locale);
+
+  function daemonLabel(status: string): string {
+    const state = DAEMON_STATES.get(status.toLowerCase());
+
+    return state ? messageText(state, t) : t('remote-control.read-failed', { detail: status });
+  }
+
   const [isBusy, setBusy] = createSignal(false);
   const [isConfirmingStop, setConfirmingStop] = createSignal(false);
   const [instanceName, setInstanceName] = createSignal('');
@@ -50,39 +61,43 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
   }
 
   return (
-    <Section title="Remote Control" wide={true}>
-      <ResourceView errorTitle="Remote Control unavailable" lines={3} resource={props.remoteControl}>
+    <Section title={t('remote-control.title')} wide={true}>
+      <ResourceView errorTitle={t('remote-control.unavailable')} lines={3} resource={props.remoteControl}>
         {(rc) => (
           <Card>
             <div class="row">
               <div class="row-start">
                 <span class="dot" data-tone={rc().active ? 'success' : 'warning'} />
 
-                <strong>Daemon</strong>
+                <strong>{t('remote-control.daemon')}</strong>
               </div>
 
-              <Badge label={rc().rawStatus} tone={rc().active ? 'success' : 'neutral'} />
+              <Badge label={daemonLabel(rc().rawStatus)} tone={rc().active ? 'success' : 'neutral'} />
             </div>
+
+            <Show when={rc().account}>
+              {(account) => <FieldRow label={t('remote-control.account')} mono={true} value={account()} />}
+            </Show>
 
             <Show when={rc().instanceName}>
               <div class="field-list">
-                <FieldRow label="Instance" mono={true} value={rc().instanceName} />
+                <FieldRow label={t('remote-control.instance')} mono={true} value={rc().instanceName} />
               </div>
             </Show>
 
             <Show when={!rc().active}>
               <TextField
                 disabled={isBusy()}
-                label="Instance name (optional)"
+                label={t('remote-control.instance-name')}
                 onChange={setInstanceName}
-                placeholder="Use agy default"
+                placeholder={t('remote-control.use-default')}
                 value={instanceName()}
               />
 
               <Toggle
                 checked={isSessionOnly()}
                 disabled={isBusy()}
-                label="Stop at OS logout instead of starting at boot"
+                label={t('remote-control.stop-at-logout')}
                 onChange={setSessionOnly}
               />
             </Show>
@@ -92,7 +107,7 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
                 fallback={(
                   <Button
                     disabled={isBusy()}
-                    label="Start daemon"
+                    label={t('remote-control.start')}
                     onClick={() => {
                       const name = instanceName().trim();
 
@@ -109,7 +124,7 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
                 when={rc().active}>
                 <Button
                   disabled={isBusy()}
-                  label="Stop daemon"
+                  label={t('remote-control.stop')}
                   onClick={() => setConfirmingStop(true)}
                   size="sm"
                   variant="outline"
@@ -119,7 +134,7 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
               <Show when={httpsUrlOf(rc().instanceUrl)}>
                 {(url) => (
                   <Button
-                    label="Open in Antigravity"
+                    label={t('remote-control.open')}
                     onClick={() => void props.onOpenUrl(url()).then((outcome) => setFeedback(outcome))}
                     size="sm"
                     variant="outline"
@@ -131,8 +146,8 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
             <Show when={isConfirmingStop()}>
               <ConfirmRow
                 busy={isBusy()}
-                confirmLabel="Stop daemon"
-                message="Stop the Remote Control daemon? This instance is unregistered until you start it again."
+                confirmLabel={t('remote-control.stop')}
+                message={t('remote-control.confirm-stop')}
                 onCancel={() => setConfirmingStop(false)}
                 onConfirm={() => void runAction(props.api.setRemoteControl({ action: 'stop' }))}
               />

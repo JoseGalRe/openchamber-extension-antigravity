@@ -55,11 +55,11 @@ this file repeats what this repository needs and adds what is its own.
   `dist/index.js` and, since plugin 0.12.0, its `dist/tui.js` byte for byte, with its LICENSE, in `dist/plugin/`: no
   patching, no wrapper. The folder's `package.json` maps `exports` `.` and `./server` to `index.js` and `./tui` to
   `tui.js`, so OpenCode's server loads the provider and its TUI loads the terminal usage view by the package name.
-  OpenChamber lists that folder in the OpenCode config it manages (`contributes.opencodePlugin`) without options, so
-  the plugin runs with its defaults (`agy` on OpenCode's `PATH`, no extra flags). A wrapper that passes saved options
-  was rejected: our code between OpenCode and the published plugin, for options the defaults cover.
+  OpenChamber passes scalar options from `contributes.opencodePlugin.options` directly. Match their defaults to the
+  pinned plugin. Keep `toolsPromptMode` and `toolsPromptText` separate: the SDK rejects nested values. Keep arrays
+  in advanced OpenCode configuration.
 - **Gemini on the card, the other groups as windows too** (decided 2026-12-09, changed 2026-12-10). The card's windows
-  are the Gemini group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`), named `Gemini (5h)` and
+  are the Gemini group's `5h` and `weekly` (the group whose bucket ids start with `gemini-`), named in English `Gemini (5h)` and
   `Gemini (weekly)`; without it the card fails. Every other group `/usage` lists (Claude and GPT, which the plugin runs
   with `"models": "all"`) goes in `usage.windows` too, one window per window named `Others (<window>)`; a second group
   with the same window keeps `<group name> (<window>)`. Windows, not model quotas: OpenChamber shows a model's first
@@ -107,7 +107,13 @@ except the frames' shared `base.css` and `tsconfig.json`.
 - `src/openchamber/global-plugin/`: looks for a copy of the plugin the user installed in OpenCode's global config or
   plugins folder, which would shadow the bundled one.
 - `src/frames/panel/`: the Panel (Solid), with its Account, Tools, Maintenance and Diagnostics tabs in `tabs/`.
-- `src/frames/status/`: the Work Status section: sign-in state, quick actions and the first quota meters.
+- `src/openchamber/status-view/`: native Work Status (`/status`), including its folded summary. A declared `source`
+  takes precedence over the frame in `src/frames/status/`. Keep account identifiers and login URLs out of both.
+- `src/openchamber/i18n/`: add a language as `locales/<language-tag>.json` (for example `pt-BR.json`). Mirror the
+  nested kebab-case keys and `{{name}}` placeholders in `en.json`, the type source and fallback. Vite+ bundles all
+  catalogs in the service and both frames. `pnpm test src/openchamber/i18n` checks every catalog.
+  Keep `i18n.ts` generic. Put Antigravity labels shared by the service and frames in `i18n.messages.ts`.
+  Send only static action outcomes through the host notification channel.
 - `src/frames/ui/`: the Solid wrappers over the SDK's controls and the icons both frames share.
 - `src/frames/service-client/`: the frames' typed client for the service routes, and the quota formatting they share.
 - `src/frames/testing/`: the frames' test helpers (role and label queries, typing that waits for Solid's flush,
@@ -202,4 +208,9 @@ bundle that OpenChamber loads in a sandboxed iframe. They talk only to this exte
 - Links open through the host only when they are `https:` (`isHttpsUrl`).
 - Tests query by role and label through `src/frames/testing/` and type with `typeInto`, which waits for Solid's flush;
   no structural selectors and no `if (element)` guards.
-- UI copy is English.
+- Use literal `t('…')` calls so i18n Ally can find every translation. In Solid, get `t` from `useContext(Locale)`
+  for reactive strings. Outside components, import `t` from `src/openchamber/i18n/i18n.ts`. Cache the resulting
+  message, never its translation: the Usage card and ordinary HTTP responses use each request's `x-openchamber-locale`.
+  Frames request `messages=deferred` and resolve messages with `messageText` at render time so visible feedback follows
+  language changes. Reserve `Message` for errors and action feedback. Keep CLI data (`summary`, `title`, `rawStatus`),
+  user input and resource names as strings. Supply missing labels in the frame or plain HTTP response, not the parser.

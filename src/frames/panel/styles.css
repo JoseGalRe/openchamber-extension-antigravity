@@ -17,17 +17,17 @@ body {
   width: 100%;
 }
 
-html[data-surface="page"] body {
+html[data-oc-surface="page"] body {
   padding: 20px 28px;
 }
 
-html[data-surface="page"] #root {
+html[data-oc-surface="page"] #root {
   max-width: 960px;
   margin: 0 auto;
 }
 
 @media (max-width: 600px) {
-  html[data-surface="page"] body {
+  html[data-oc-surface="page"] body {
     padding: 12px;
   }
 }
@@ -51,6 +51,25 @@ html[data-surface="page"] #root {
   gap: 8px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
+}
+
+/* Leave room for the refresh button even with longer translated tab names. */
+@container panel (max-width: 425px) {
+  .panel-header [role="tablist"] {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel-header [role="tab"] {
+    justify-content: center;
+    padding-inline: 4px;
+  }
+
+  .quota-meta {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
 }
 
 .quota-row {

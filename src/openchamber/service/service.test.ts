@@ -1,17 +1,21 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 
-import { QUOTA_PROVIDER_PATH } from '@openchamber/sdk';
-import { quotaProviderSchemasV1 } from '@openchamber/sdk/schemas';
+import { OPENCHAMBER_LOCALE_HEADER, QUOTA_PROVIDER_PATH } from '@openchamber/sdk';
+import { guestStatusViewSchema, quotaProviderSchemasV1 } from '@openchamber/sdk/schemas';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import packageJson from '../../../package.json' with { type: 'json' };
+import { t } from '../i18n/i18n.ts';
+import spanish from '../i18n/locales/es.json' with { type: 'json' };
 import { createJobs } from '../jobs/jobs.ts';
+import { usageCard } from '../usage-card/usage-card.ts';
 
 import { createService } from './service.ts';
 
 import type { AgyClient, CommandActionResult, DiagnosticsSnapshot } from '../../agy/commands/commands.types.ts';
 import type { Jobs } from '../jobs/jobs.types.ts';
+import type { ServiceOptions } from './service.types.ts';
 import type { QuotaProviderUsageData } from '@openchamber/sdk';
 import type { Server } from 'node:http';
 
@@ -70,7 +74,7 @@ function portOf(server: Server): number {
  * @returns Helpers to call the service and inspect read counts.
  */
 async function start(
-  readCard: () => Promise<QuotaProviderUsageData> = () => Promise.resolve(CARD),
+  readCard: ServiceOptions['readCard'] = () => Promise.resolve(CARD),
   client?: AgyClient,
   jobs?: Jobs,
 ) {
@@ -79,10 +83,10 @@ async function start(
   const server = createService({
     ...(client && { client }),
     ...(jobs && { jobs }),
-    readCard: () => {
+    readCard: (locale) => {
       reads += 1;
 
-      return readCard();
+      return readCard(locale);
     },
     token: TOKEN,
   });
@@ -93,13 +97,17 @@ async function start(
   const port = portOf(server);
 
   function call(path: string, init: RequestInit = {}, token = TOKEN): Promise<Response> {
-    return fetch(`http://127.0.0.1:${port}${path}`, { ...init, headers: { Authorization: `Bearer ${token}` } });
+    const headers = new Headers(init.headers);
+
+    headers.set('Authorization', `Bearer ${token}`);
+
+    return fetch(`http://127.0.0.1:${port}${path}`, { ...init, headers });
   }
 
   return { call, reads: () => reads };
 }
 
-async function readUsageCard(response: Response): Promise<unknown> {
+async function readUsageCard(response: Response) {
   expect(response.status).toBe(200);
 
   const envelope = quotaProviderSchemasV1.envelope.parse(await response.json());
@@ -178,6 +186,108 @@ describe('createService', () => {
     await expect(readUsageCard(await call(QUOTA_PROVIDER_PATH, { body: USAGE_READ, method: 'POST' }))).resolves.toEqual(CARD);
   });
 
+  it('renders the same failed reading per request, including missing and malformed locale headers', async () => {
+    const reading = {
+      error: t('cli.start-failed', { detail: 'EACCES' }),
+      installed: true,
+      ok: false,
+    } as const;
+
+    const { call } = await start((locale) => Promise.resolve(usageCard(reading, locale)));
+
+    const results = await Promise.all(['es', 'en', 'es-!', ''].map(async (locale) => {
+      const headers = locale ? { [OPENCHAMBER_LOCALE_HEADER]: locale } : {};
+      const response = await call(QUOTA_PROVIDER_PATH, { body: USAGE_READ, headers, method: 'POST' });
+
+      return readUsageCard(response);
+    }));
+
+    const english = 'agy could not start: EACCES';
+
+    expect(results.map((card) => card.error)).toEqual([
+      spanish.cli['start-failed'].replace('{{detail}}', 'EACCES'),
+      english,
+      english,
+      english,
+    ]);
+  });
+
+  it('uses the request language for Work Status unless a valid frame locale overrides it', async () => {
+    const { call } = await start(undefined, mockClient());
+
+    const headers = { [OPENCHAMBER_LOCALE_HEADER]: 'es' };
+
+    const fromHeader = await call('/status', { headers });
+    const fromQuery = await call('/status?locale=en', { headers });
+
+    expect(guestStatusViewSchema.parse(await fromHeader.json()).summary).toBe(spanish.status.connected);
+    expect(guestStatusViewSchema.parse(await fromQuery.json()).summary).toBe('Connected');
+  });
+
+  it('keeps CLI fields raw for frames and fills missing text only in ordinary HTTP responses', async () => {
+    const client = mockClient();
+
+    const { call } = await start(undefined, client);
+
+    const headers = { [OPENCHAMBER_LOCALE_HEADER]: 'es' };
+
+    const account = await client.getAccount();
+    const error = t('cli.timeout', { action: 'login --status' });
+
+    const auth = { error, signedIn: false, summary: '' };
+
+    vi.mocked(client.getAccount)
+      .mockResolvedValueOnce({ ...account, auth: { signedIn: true, summary: '' } })
+      .mockResolvedValueOnce({ ...account, auth: { signedIn: false, summary: '' } })
+      .mockResolvedValue({ ...account, auth });
+
+    const signedIn = await call('/account', { headers });
+    const signedOut = await call('/account', { headers });
+    const failed = await call('/account');
+    const deferred = await call('/account?messages=deferred', { headers });
+
+    await expect(signedIn.json()).resolves.toMatchObject({ auth: { summary: spanish.account['signed-in-summary'] } });
+    await expect(signedOut.json()).resolves.toMatchObject({ auth: { summary: spanish.account['signed-out-summary'] } });
+    await expect(failed.json()).resolves.toHaveProperty('auth', { signedIn: false, summary: 'agy login --status timed out.' });
+    await expect(deferred.json()).resolves.toHaveProperty('auth', auth);
+
+    vi.mocked(client.getRemoteControl).mockResolvedValue({ active: false, instanceName: '', logHint: '', rawStatus: 'ENOENT' });
+
+    const remote = await call('/remote-control');
+    const rawRemote = await call('/remote-control?messages=deferred');
+
+    await expect(remote.json()).resolves.toHaveProperty('rawStatus', 'Could not read the daemon status: ENOENT');
+    await expect(rawRemote.json()).resolves.toHaveProperty('rawStatus', 'ENOENT');
+
+    vi.mocked(client.listConversations).mockResolvedValue({
+      items: [{ id: '1', modified: '', size: '1 MB', status: 'idle', title: '' }],
+      totalCount: 1,
+      totalSize: '1 MB',
+    });
+
+    const list = await call('/conversations', { headers });
+    const rawList = await call('/conversations?messages=deferred', { headers });
+
+    await expect(list.json()).resolves.toHaveProperty('items.0.title', spanish.maintenance.untitled);
+    await expect(rawList.json()).resolves.toHaveProperty('items.0.title', '');
+  });
+
+  it('returns typed feedback to frames and localized strings to other callers', async () => {
+    const { call } = await start(undefined, mockClient());
+
+    const options = {
+      body: '{}',
+      headers: { [OPENCHAMBER_LOCALE_HEADER]: 'es' },
+      method: 'POST',
+    };
+
+    const direct = await call('/plugins/validate', options);
+    const frame = await call('/plugins/validate?messages=deferred', options);
+
+    await expect(direct.json()).resolves.toEqual({ error: 'INVALID_BODY', message: spanish.service.invalid['plugin-path'] });
+    await expect(frame.json()).resolves.toEqual({ error: 'INVALID_BODY', message: t('service.invalid.plugin-path') });
+  });
+
   it('answers a read that failed inside as a failed card', async () => {
     const { call } = await start(() => Promise.reject(new Error('stat failed')));
 
@@ -186,6 +296,13 @@ describe('createService', () => {
       error: 'The usage read failed: Error: stat failed',
       ok: false,
       usage: null,
+    });
+
+    const headers = { [OPENCHAMBER_LOCALE_HEADER]: 'es' };
+    const response = await call(QUOTA_PROVIDER_PATH, { body: USAGE_READ, headers, method: 'POST' });
+
+    await expect(readUsageCard(response)).resolves.toMatchObject({
+      error: spanish.quota['read-failed'].replace('{{detail}}', 'Error: stat failed'),
     });
   });
 
@@ -374,6 +491,51 @@ describe('createService', () => {
 
     expect(getOnPost.headers.get('Allow')).toBe('POST');
     expect(postOnGet.headers.get('Allow')).toBe('GET');
+  });
+
+  it('returns a native localized status, with a private summary and a refresh action', async () => {
+    const client = mockClient();
+
+    const { call } = await start(undefined, client);
+
+    const snapshot = await client.getAccount();
+
+    vi.mocked(client.getAccount).mockResolvedValueOnce({
+      ...snapshot,
+      auth: { account: 'private@example.com', signedIn: true, summary: 'Signed in' },
+      usage: {
+        groups: [{
+          buckets: [
+            { id: 'gemini-weekly', window: 'weekly' },
+            { id: 'gemini-5h', remaining_fraction: 0.05, reset_time: '2026-12-25T00:00:00Z', window: '5h' },
+          ],
+          name: 'Gemini',
+        }],
+        ok: true,
+      },
+    });
+
+    const response = await call('/status?locale=es');
+    const view = guestStatusViewSchema.parse(await response.json());
+
+    expect(view.summary).toContain('5h 5%');
+    expect(view.rows[1]).toMatchObject({ badge: { tone: 'warning' }, content: { value: 5 } });
+    expect(view.rows[2]).toMatchObject({ id: 'gemini-weekly' });
+    expect(JSON.stringify(view)).not.toContain('private@example.com');
+
+    const account = await call('/account');
+
+    expect(await account.json()).toMatchObject({ machine: expect.any(String) });
+    expect(view).not.toHaveProperty('machine');
+
+    const refreshed = await call('/status', { body: '{"id":"refresh"}', method: 'POST' });
+
+    expect(refreshed.status).toBe(200);
+    expect(client.getAccount).toHaveBeenLastCalledWith(true);
+
+    const unknown = await call('/status', { body: '{"id":"unknown"}', method: 'POST' });
+
+    expect(unknown.status).toBe(400);
   });
 
   it('routes all Panel and Work Status endpoints to the agy client and validates bodies', async () => {

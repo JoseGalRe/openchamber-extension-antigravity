@@ -3,6 +3,8 @@ import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
+
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun, ChildPipe } from './cli.types.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { Stats } from 'node:fs';
@@ -60,7 +62,7 @@ const GOOGLE_SIGN_IN = 'https://accounts.google.com/';
  * The state of a login cancelled by the user.
  */
 const CANCELLED: AgyLoginState = {
-  message: 'Sign-in cancelled.',
+  message: t('account.sign-in.cancelled'),
   state: 'failed',
 };
 
@@ -543,7 +545,7 @@ export function startAgyLogin(
 
   function onStdinError(error: Error): void {
     // `agy` stopped reading (EPIPE): the process's exit decides the final state.
-    stdinError = `agy stopped reading the code (${error.message})`;
+    stdinError = error.message;
   }
 
   function scrub(text: string): string {
@@ -576,14 +578,20 @@ export function startAgyLogin(
       return;
     }
 
-    const detail = firstNonEmptyLine(stderr) || stdinError || firstNonEmptyLine(stdout) || `exit code ${String(code)}`;
+    const detail = firstNonEmptyLine(stderr) || (stdinError ? '' : firstNonEmptyLine(stdout));
 
-    finish({ message: `Sign-in failed: ${scrub(detail)}`, state: 'failed' });
+    const message = detail
+      ? t('account.sign-in.failed-detail', { detail: scrub(detail) })
+      : (stdinError
+          ? t('account.sign-in.input-failed', { detail: scrub(stdinError) })
+          : t('account.sign-in.failed-exit', { code: String(code) }));
+
+    finish({ message, state: 'failed' });
   }
 
   function onTimeout(): void {
     child.kill('SIGKILL');
-    finish({ message: 'Sign-in timed out. Start sign-in again.', state: 'failed' });
+    finish({ message: t('account.sign-in.timed-out'), state: 'failed' });
   }
 
   timer = setTimeout(onTimeout, timeoutMs);
@@ -593,7 +601,7 @@ export function startAgyLogin(
   child.stdout.on('data', onStdout);
   child.stderr.on('data', onStderr);
   child.stdin.on('error', onStdinError);
-  child.once('error', (error) => finish({ message: `agy could not start: ${error.message}`, state: 'failed' }));
+  child.once('error', (error) => finish({ message: t('cli.start-failed', { detail: error.message }), state: 'failed' }));
 
   whenEnded(child, [child.stdout, child.stderr], onEnded);
 

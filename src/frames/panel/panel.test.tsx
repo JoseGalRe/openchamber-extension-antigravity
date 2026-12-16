@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import { t } from '../../openchamber/i18n/i18n.ts';
 import {
   chooseOption,
   deferred,
@@ -18,6 +19,10 @@ import type { PanelHost } from './panel.types.ts';
 import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
 import type { Mock } from 'vite-plus/test';
 
+const DEFERRED = {
+  messages: 'deferred',
+};
+
 function ok(body: unknown): GuestRequestResult {
   return { body: JSON.stringify(body), status: 200 };
 }
@@ -30,7 +35,7 @@ function accountBody(
   isSignedIn: boolean,
   login: unknown = null,
   upgradeUri = 'https://antigravity.google/g1-upgrade',
-): unknown {
+) {
   return {
     auth: isSignedIn
       ? { account: 'dev@example.com', method: 'Google OAuth', signedIn: true, summary: 'Signed in' }
@@ -153,6 +158,226 @@ afterEach(() => {
 });
 
 describe('Panel', () => {
+  it('keeps account data, unknown windows and sign-in actions local to their host', async () => {
+    const signedIn = accountBody(true);
+
+    const primary = makeService({
+      '/account': () => ok({
+        ...signedIn,
+        machine: 'workstation',
+        usage: {
+          groups: [{
+            buckets: [{ id: 'gemini-weekly', window: 'weekly' }],
+            name: 'Gemini',
+          }],
+          ok: true,
+        },
+      }),
+    });
+
+    const secondary = makeService({
+      '/account': () => ok(accountBody(false)),
+      '/login/start': () => ok({ message: 'Private CLI failure', state: 'failed' }),
+    });
+
+    const notify = vi.fn<NonNullable<PanelHost['notify']>>().mockResolvedValue({ delivered: true });
+    const first = mount(makeHost(primary));
+    const second = mount({ ...makeHost(secondary), notify });
+
+    await flush();
+
+    expect(first.root.textContent).toContain('dev@example.com');
+    expect(first.root.textContent).toContain('workstation');
+    expect(first.root.textContent).toContain('Unavailable');
+    expect(queryAllByRole(first.root, 'progressbar')).toHaveLength(0);
+    expect(second.root.textContent).not.toContain('dev@example.com');
+    expect(second.root.textContent).not.toContain('workstation');
+
+    getByRole(second.root, 'button', 'Sign in with Google').click();
+
+    await flush();
+
+    expect(primary).not.toHaveBeenCalledWith(expect.objectContaining({ path: '/login/start' }));
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ title: 'Antigravity: Sign-in failed' });
+
+    first.dispose();
+    second.dispose();
+  });
+
+  it('retranslates a cached quota failure and daemon error without another service call', async () => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+    const error = t('quota.command-failed', { detail: 'CLI: {{label}}', label: '/usage' });
+
+    const serviceRequest = makeService({
+      '/account': () => ok({ ...accountBody(true), usage: { error, installed: true, ok: false } }),
+      '/remote-control': () => ok({
+        active: false,
+        instanceName: '',
+        logHint: '',
+        rawStatus: 'ENOENT',
+      }),
+    });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), onLocale });
+
+    await flush();
+    expect(root.textContent).toContain('agy failed on /usage: CLI: {{label}}');
+    expect(root.textContent).toContain('Could not read the daemon status: ENOENT');
+
+    const calls = serviceRequest.mock.calls.length;
+
+    onLocale.mock.calls[0]?.[0]('es');
+    await flush();
+
+    expect(root.textContent).toContain('Falló /usage en agy: CLI: {{label}}');
+    expect(root.textContent).toContain('No se pudo consultar el estado del servicio: ENOENT');
+    expect(serviceRequest).toHaveBeenCalledTimes(calls);
+
+    dispose();
+  });
+
+  it('shows a status command failure instead of the empty sign-out summary in the current language', async () => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+    const error = t('cli.timeout', { action: 'login --status' });
+
+    const serviceRequest = makeService({
+      '/account': () => ok({ ...accountBody(false), auth: { error, signedIn: false, summary: '' } }),
+    });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), onLocale });
+
+    await flush();
+
+    expect(root.textContent).toContain('agy login --status timed out.');
+
+    onLocale.mock.calls[0]?.[0]('es');
+
+    await flush();
+
+    expect(root.textContent).toContain('Se agotó el tiempo de espera de agy login --status.');
+
+    dispose();
+  });
+
+  it('retranslates visible errors and notifications while preserving literal CLI messages', async () => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+    const notify = vi.fn<NonNullable<PanelHost['notify']>>().mockResolvedValue({ delivered: true });
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(false)),
+      '/login/start': () => ok({ message: 'common.refresh', state: 'failed' }),
+      '/remote-control': () => ok({}),
+    });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), notify, onLocale });
+
+    await flush();
+
+    expect(root.textContent).toContain('The local service answered with something unexpected.');
+
+    const language = onLocale.mock.calls[0]?.[0];
+
+    language?.('es');
+    await flush();
+
+    expect(root.textContent).toContain('El servicio local devolvió una respuesta inesperada.');
+
+    getByRole(root, 'button', 'Iniciar sesión con Google').click();
+    await flush();
+
+    expect(getByRole(root, 'alert', 'Error: common.refresh')).toBeTruthy();
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ title: 'Antigravity: Error de inicio de sesión' });
+
+    dispose();
+  });
+
+  it.each([
+    ['activating', 'Activando'],
+    ['active', 'Activo'],
+    ['deactivating', 'Desactivando'],
+    ['failed', 'Error'],
+    ['inactive', 'Inactivo'],
+    ['maintenance', 'En mantenimiento'],
+    ['reloading', 'Recargando'],
+    ['running', 'En ejecución'],
+    ['stopped', 'Detenido'],
+    ['unavailable', 'No disponible'],
+    ['unknown', 'Desconocido'],
+    ['CLI diagnostic', 'CLI diagnostic'],
+  ])('renders daemon state %s in Spanish and preserves CLI diagnostics', async (rawStatus, label) => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+
+    const serviceRequest = makeService({
+      '/account': () => ok({ ...accountBody(false), auth: { signedIn: false, summary: 'CLI unavailable on host' } }),
+      '/remote-control': () => ok({ active: false, instanceName: '', logHint: '', rawStatus }),
+    });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), onLocale });
+
+    onLocale.mock.calls[0]?.[0]('es');
+
+    await flush();
+
+    expect(root.textContent).toContain('CLI unavailable on host');
+    expect(root.textContent).toContain(label);
+    expect(getByRole(root, 'button', 'Iniciar sesión con Google')).toBeTruthy();
+
+    dispose();
+  });
+
+  it('keeps drafts and host ownership through live language changes and notification failures', async () => {
+    const stop = vi.fn<() => void>();
+    const notify = vi.fn<NonNullable<PanelHost['notify']>>().mockRejectedValue(new Error('disabled'));
+    const serviceRequest = makeService({});
+
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>(() => stop);
+
+    const { dispose, root } = mount({
+      ...makeHost(serviceRequest),
+      notify,
+      onLocale,
+    });
+
+    await flush();
+
+    getByRole(root, 'tab', 'Tools').click();
+
+    await flush();
+    await typeInto(getByLabelText(root, 'Plugin to install'), 'draft');
+
+    const language = onLocale.mock.calls[0]?.[0];
+
+    language?.('es');
+
+    await flush();
+
+    expect(getByRole(root, 'tab', 'Herramientas')).toBeTruthy();
+    expect(getByRole(root, 'button', 'Actualizar')).toBeTruthy();
+    expect(getByLabelText(root, 'Plugin que instalar').value).toBe('draft');
+    expect(getByRole(root, 'button', 'Instalar')).toBeTruthy();
+
+    language?.('en');
+    await flush();
+
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Update agy').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Update').click();
+
+    await flush();
+
+    expect(notify).toHaveBeenCalledWith({ title: 'Antigravity: Update completed' });
+    expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
+
+    dispose();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('signs in with the code, copies with writeClipboard, and signs out after an inline confirmation', async () => {
     let isSignedIn = false;
     let login: unknown = null;
@@ -224,7 +449,13 @@ describe('Panel', () => {
 
     await flush();
 
-    expect(serviceRequest).toHaveBeenCalledWith({ body: '{"code":"valid-code"}', method: 'POST', path: '/login/code' });
+    expect(serviceRequest).toHaveBeenCalledWith({
+      body: '{"code":"valid-code"}',
+      method: 'POST',
+      path: '/login/code',
+      query: DEFERRED,
+    });
+
     expect(getByRole(root, 'status', 'Done: Signed in to Antigravity.')).toBeTruthy();
     expect(root.textContent).toContain('dev@example.com');
     expect(root.textContent).toContain('signed-in-host');
@@ -328,13 +559,15 @@ describe('Panel', () => {
   });
 
   it('opens only https links and reports host failures', async () => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+
     let login: unknown = { state: 'awaiting-code', url: 'http://accounts.example/auth' };
 
     const serviceRequest = makeService({
       '/account': () => ok(accountBody(false, login)),
     });
 
-    const host = makeHost(serviceRequest);
+    const host = { ...makeHost(serviceRequest), onLocale };
 
     vi.mocked(host.writeClipboard).mockRejectedValueOnce(new Error('denied'));
 
@@ -348,7 +581,28 @@ describe('Panel', () => {
     expect(host.openUrl).not.toHaveBeenCalled();
     expect(getByRole(root, 'alert', 'Error: Only https links can be opened.')).toBeTruthy();
 
+    const language = onLocale.mock.calls[0]?.[0];
+
+    language?.('es');
+
+    const other = mount(makeHost(makeService({ '/account': () => ok(accountBody(false, login)) })));
+
+    await flush();
+
+    getByRole(other.root, 'button', 'Open sign-in URL').click();
+
+    await flush();
+
+    expect(getByRole(other.root, 'alert', 'Error: Only https links can be opened.')).toBeTruthy();
+    expect(getByRole(root, 'alert', 'Error: Solo se admiten enlaces https.')).toBeTruthy();
+
+    other.dispose();
+    language?.('en');
+
+    await flush();
+
     getByRole(root, 'button', 'Copy URL').click();
+
     await flush();
 
     expect(getByRole(root, 'alert', 'Error: OpenChamber could not copy the sign-in URL.')).toBeTruthy();
@@ -390,6 +644,7 @@ describe('Panel', () => {
         }
 
         return ok({
+          account: 'remote@example.com',
           active: isActive,
           instanceName: isActive ? 'agamotto-deep-aurora' : '',
           ...(isActive && { instanceUrl: 'https://antigravity.google.com' }),
@@ -404,8 +659,9 @@ describe('Panel', () => {
 
     await flush();
 
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/remote-control' });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/remote-control', query: DEFERRED });
     expect(root.textContent).toContain('agamotto-deep-aurora');
+    expect(root.textContent).toContain('remote@example.com');
     expect(root.textContent).not.toContain('journalctl');
 
     getByRole(root, 'button', 'Open in Antigravity').click();
@@ -421,9 +677,10 @@ describe('Panel', () => {
       body: JSON.stringify({ action: 'stop' }),
       method: 'POST',
       path: '/remote-control',
+      query: DEFERRED,
     });
 
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/remote-control?fresh=1' });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/remote-control?fresh=1', query: DEFERRED });
     expect(getByRole(root, 'status', 'Done: Remote Control daemon stopped.')).toBeTruthy();
     expect(getByRole(root, 'button', 'Start daemon')).toBeTruthy();
     expect(queryAllByRole(root, 'button', 'Open in Antigravity')).toHaveLength(0);
@@ -434,6 +691,42 @@ describe('Panel', () => {
     getByRole(root, 'tab', 'Maintenance').click();
     await flush();
     expect(root.textContent).not.toContain('Remote Control');
+
+    dispose();
+  });
+
+  it('updates missing titles in actions and open confirmations without translating a literal backup name', async () => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/conversations': () => ok(conversationsBody('')),
+      '/conversations/backups': () => ok({
+        count: 1,
+        items: [{ id: BACKUP_ID, modified: '2026-11-02', size: '3.0 MB', title: 'maintenance.untitled' }],
+        totalSize: '3.0 MB',
+      }),
+    });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), onLocale });
+
+    await flush();
+
+    getByRole(root, 'tab', 'Maintenance').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Delete (untitled)').click();
+
+    await flush();
+
+    onLocale.mock.calls[0]?.[0]('es');
+
+    await flush();
+
+    expect(getByRole(root, 'alert').textContent).toContain('Eliminar "(sin título)" (29.7 MB)?');
+    expect(getByRole(root, 'button', 'Compactar (sin título)')).toBeTruthy();
+    expect(getByRole(root, 'button', 'Restaurar maintenance.untitled')).toBeTruthy();
 
     dispose();
   });
@@ -498,12 +791,14 @@ describe('Panel', () => {
   });
 
   it('runs Maintenance, Tools, and Diagnostics actions with item names and inline confirmations', async () => {
+    const notify = vi.fn<NonNullable<PanelHost['notify']>>().mockResolvedValue({ delivered: true });
+
     const serviceRequest = makeService({
       '/account': () => ok(accountBody(true)),
       '/conversations': () => ok(conversationsBody('Large Thread')),
     });
 
-    const { dispose, root } = mount(makeHost(serviceRequest));
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), notify });
 
     await flush();
     getByRole(root, 'tab', 'Maintenance').click();
@@ -513,10 +808,13 @@ describe('Panel', () => {
     getByRole(root, 'button', 'Compact Large Thread').click();
     await flush();
 
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ title: 'Antigravity: Maintenance completed' });
+
     expect(serviceRequest).toHaveBeenCalledWith({
       body: JSON.stringify({ ids: [CONVERSATION_ID] }),
       method: 'POST',
       path: '/conversations/compact',
+      query: DEFERRED,
     });
 
     getByRole(root, 'button', 'Delete Large Thread').click();
@@ -535,6 +833,7 @@ describe('Panel', () => {
       body: JSON.stringify({ ids: [CONVERSATION_ID] }),
       method: 'POST',
       path: '/conversations/clean',
+      query: DEFERRED,
     });
 
     expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
@@ -542,7 +841,7 @@ describe('Panel', () => {
 
     await chooseOption(root, 'Sort conversations', 'Oldest first');
 
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations?sort=age&limit=0' });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations?sort=age&limit=0', query: DEFERRED });
 
     getByRole(root, 'tab', 'Tools').click();
     await flush();
@@ -564,6 +863,7 @@ describe('Panel', () => {
       body: '{"args":["-y","server-github"],"name":"github","target":"npx","type":"stdio"}',
       method: 'POST',
       path: '/mcp/add',
+      query: DEFERRED,
     });
 
     expect(queryAllByRole(root, 'textbox', 'Server name')).toHaveLength(0);
@@ -613,7 +913,7 @@ describe('Panel', () => {
     getByRole(root, 'button', 'Update').click();
     await flush();
 
-    expect(serviceRequest).toHaveBeenCalledWith({ body: '{}', method: 'POST', path: '/update' });
+    expect(serviceRequest).toHaveBeenCalledWith({ body: '{}', method: 'POST', path: '/update', query: DEFERRED });
     expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
 
     getByRole(root, 'tab', 'Account').click();
@@ -650,7 +950,7 @@ describe('Panel', () => {
     getByRole(root, 'tab', 'Maintenance').click();
     await flush();
 
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups' });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups', query: DEFERRED });
     expect(root.textContent).toContain('2 backups · 5.0 MB');
 
     getByRole(root, 'button', 'Restore Refactor auth').click();
@@ -661,10 +961,17 @@ describe('Panel', () => {
       body: JSON.stringify({ ids: [BACKUP_ID] }),
       method: 'POST',
       path: '/conversations/compact/undo',
+      query: DEFERRED,
     });
 
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups?fresh=1' });
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations?sort=size&limit=0&fresh=1' });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups?fresh=1', query: DEFERRED });
+
+    expect(serviceRequest).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/conversations?sort=size&limit=0&fresh=1',
+      query: DEFERRED,
+    });
+
     expect(getByRole(root, 'status', 'Done: Restored 1 conversation.')).toBeTruthy();
     expect(root.textContent).toContain('1 backup · 2.0 MB');
     expect(queryAllByRole(root, 'button', 'Restore Refactor auth')).toHaveLength(0);
@@ -756,10 +1063,91 @@ describe('Panel', () => {
     login = { state: 'awaiting-code', url: 'https://accounts.google.com/auth' };
     await vi.advanceTimersByTimeAsync(2000);
 
-    expect(serviceRequest).toHaveBeenLastCalledWith({ method: 'GET', path: '/account?fresh=1' });
+    expect(serviceRequest).toHaveBeenLastCalledWith({ method: 'GET', path: '/account?fresh=1', query: DEFERRED });
     expect(getByLabelText(root, 'Authorization code')).toBeTruthy();
 
     dispose();
+  });
+
+  it('notifies confirmed failures without copying CLI output or treating lost responses as failures', async () => {
+    const notify = vi.fn<NonNullable<PanelHost['notify']>>().mockResolvedValue({ delivered: true });
+
+    let isLost = true;
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/conversations': () => ok(conversationsBody('Private thread')),
+      '/conversations/compact': () => isLost ? refused('Service down') : ok({ message: 'Private details', ok: false }),
+      '/update': () => ok({ message: 'Private path', ok: false }),
+    });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), notify });
+
+    await flush();
+
+    getByRole(root, 'tab', 'Maintenance').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Compact Private thread').click();
+
+    await flush();
+
+    expect(notify).not.toHaveBeenCalled();
+
+    isLost = false;
+    getByRole(root, 'button', 'Compact Private thread').click();
+
+    await flush();
+
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Update agy').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Update').click();
+
+    await flush();
+
+    expect(notify.mock.calls).toEqual([
+      [{ title: 'Antigravity: Maintenance failed' }],
+      [{ title: 'Antigravity: Update failed' }],
+    ]);
+
+    dispose();
+  });
+
+  it('drops a late update result after the panel closes', async () => {
+    const update = deferred<GuestRequestResult>();
+    const notify = vi.fn<NonNullable<PanelHost['notify']>>();
+    const serviceRequest = makeService({ '/update': () => update.promise });
+
+    const { dispose, root } = mount({ ...makeHost(serviceRequest), notify });
+
+    await flush();
+
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Update agy').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Update').click();
+
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledWith(expect.objectContaining({ path: '/update' }));
+
+    dispose();
+    update.resolve(ok({ message: 'updated', ok: true }));
+    await flush();
+
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('keeps an action busy while its job is pending, then shows its result', async () => {
@@ -789,7 +1177,7 @@ describe('Panel', () => {
 
     await vi.advanceTimersByTimeAsync(2000);
 
-    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: `/jobs?id=${jobId}` });
+    expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: `/jobs?id=${jobId}`, query: DEFERRED });
     expect(getByRole(root, 'status', 'Done: agy updated.')).toBeTruthy();
 
     dispose();

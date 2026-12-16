@@ -1,5 +1,7 @@
 import { createSignal, Match, onCleanup, onSettled, Switch, untrack } from 'solid-js';
 
+import { COPIED, COPY_FAILED, OPEN_FAILED, OPEN_REFUSED } from '../locale/locale.messages.ts';
+import { createLocale, Locale } from '../locale/locale.ts';
 import { createAntigravityApi, isHttpsUrl } from '../service-client/service-client.ts';
 import { IconButton, RefreshIcon, Tabs } from '../ui/ui.tsx';
 
@@ -24,19 +26,7 @@ import type { ConversationSort, PanelProps, PanelResourceKey, PanelTabId } from 
 import type { JSX } from '@solidjs/web';
 import type { Accessor, Setter } from 'solid-js';
 
-const TAB_ITEMS = [
-  { id: 'account', label: 'Account' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'tools', label: 'Tools' },
-  { id: 'diagnostics', label: 'Diagnostics' },
-] as const;
-
 const LOADING = { status: 'loading' } as const;
-
-const OPEN_REFUSED: ActionFeedback = { ok: false, text: 'Only https links can be opened.' };
-const OPEN_FAILED: ActionFeedback = { ok: false, text: 'OpenChamber could not open the link.' };
-const COPIED: ActionFeedback = { ok: true, text: 'Sign-in URL copied.' };
-const COPY_FAILED: ActionFeedback = { ok: false, text: 'OpenChamber could not copy the sign-in URL.' };
 
 function tabOf(id: string): PanelTabId {
   switch (id) {
@@ -60,7 +50,11 @@ function tabOf(id: string): PanelTabId {
  * @returns Rendered Panel shell and active workspace tab.
  */
 export function Panel(props: PanelProps): JSX.Element {
-  const api = createAntigravityApi(untrack(() => props.host));
+  const host = untrack(() => props.host);
+  const api = createAntigravityApi(host);
+  const locale = createLocale(host);
+
+  const { t } = locale;
 
   const sequences: Record<PanelResourceKey, number> = {
     account: 0,
@@ -136,6 +130,10 @@ export function Panel(props: PanelProps): JSX.Element {
     return load('remoteControl', [remoteControl, setRemoteControl], () => api.getRemoteControl(isFresh));
   }
 
+  function loadDiagnostics(isFresh: boolean): Promise<void> {
+    return load('diagnostics', [diagnostics, setDiagnostics], () => api.getDiagnostics(isFresh));
+  }
+
   async function loadMaintenance(isFresh: boolean): Promise<void> {
     await Promise.all([
       loadConversations(untrack(conversationSort), isFresh),
@@ -151,11 +149,13 @@ export function Panel(props: PanelProps): JSX.Element {
     ]);
   }
 
+  async function loadAccountAndRemoteControl(isFresh: boolean): Promise<void> {
+    await Promise.all([loadAccount(isFresh), loadRemoteControl(isFresh)]);
+  }
+
   const tabLoaders: Readonly<Record<PanelTabId, (isFresh: boolean) => Promise<void>>> = {
-    account: async (isFresh) => {
-      await Promise.all([loadAccount(isFresh), loadRemoteControl(isFresh)]);
-    },
-    diagnostics: (isFresh) => load('diagnostics', [diagnostics, setDiagnostics], () => api.getDiagnostics(isFresh)),
+    account: loadAccountAndRemoteControl,
+    diagnostics: loadDiagnostics,
     maintenance: loadMaintenance,
     tools: loadTools,
   };
@@ -221,57 +221,68 @@ export function Panel(props: PanelProps): JSX.Element {
   onSettled(() => void refreshTab('account'));
 
   return (
-    <div class="panel-shell">
-      <header class="panel-header">
-        <Tabs activeId={activeTab()} items={[...TAB_ITEMS]} onChange={handleTabChange} />
-
-        <IconButton
-          disabled={inFlight() > 0}
-          label="Refresh"
-          onClick={() => void refreshTab(activeTab(), true)}
-          turning={inFlight() > 0}>
-          <RefreshIcon />
-        </IconButton>
-      </header>
-
-      <Switch>
-        <Match when={activeTab() === 'account'}>
-          <AccountTab
-            account={account()}
-            api={api}
-            onCopy={handleCopy}
-            onOpenUrl={handleOpenUrl}
-            onRefresh={() => track(loadAccount(true))}
-            onRefreshRemoteControl={() => track(loadRemoteControl(true))}
-            remoteControl={remoteControl()}
+    <Locale value={locale}>
+      <div class="panel-shell">
+        <header class="panel-header">
+          <Tabs
+            activeId={activeTab()}
+            items={[
+              { id: 'account', label: t('tabs.account') },
+              { id: 'maintenance', label: t('tabs.maintenance') },
+              { id: 'tools', label: t('tabs.tools') },
+              { id: 'diagnostics', label: t('tabs.diagnostics') },
+            ]}
+            onChange={handleTabChange}
           />
-        </Match>
 
-        <Match when={activeTab() === 'maintenance'}>
-          <MaintenanceTab
-            api={api}
-            backups={backups()}
-            conversations={conversations()}
-            onChangeSort={handleChangeSort}
-            onRefresh={() => refreshTab('maintenance', true)}
-            sort={conversationSort()}
-          />
-        </Match>
+          <IconButton
+            disabled={inFlight() > 0}
+            label={t('common.refresh')}
+            onClick={() => void refreshTab(activeTab(), true)}
+            turning={inFlight() > 0}>
+            <RefreshIcon />
+          </IconButton>
+        </header>
 
-        <Match when={activeTab() === 'tools'}>
-          <ToolsTab
-            api={api}
-            mcpServers={mcpServers()}
-            models={models()}
-            onRefresh={() => refreshTab('tools', true)}
-            plugins={plugins()}
-          />
-        </Match>
+        <Switch>
+          <Match when={activeTab() === 'account'}>
+            <AccountTab
+              account={account()}
+              api={api}
+              onCopy={handleCopy}
+              onOpenUrl={handleOpenUrl}
+              onRefresh={() => track(loadAccount(true))}
+              onRefreshRemoteControl={() => track(loadRemoteControl(true))}
+              remoteControl={remoteControl()}
+            />
+          </Match>
 
-        <Match when={activeTab() === 'diagnostics'}>
-          <DiagnosticsTab api={api} diagnostics={diagnostics()} onRefresh={() => refreshTab('diagnostics', true)} />
-        </Match>
-      </Switch>
-    </div>
+          <Match when={activeTab() === 'maintenance'}>
+            <MaintenanceTab
+              api={api}
+              backups={backups()}
+              conversations={conversations()}
+              onChangeSort={handleChangeSort}
+              onRefresh={() => refreshTab('maintenance', true)}
+              sort={conversationSort()}
+            />
+          </Match>
+
+          <Match when={activeTab() === 'tools'}>
+            <ToolsTab
+              api={api}
+              mcpServers={mcpServers()}
+              models={models()}
+              onRefresh={() => refreshTab('tools', true)}
+              plugins={plugins()}
+            />
+          </Match>
+
+          <Match when={activeTab() === 'diagnostics'}>
+            <DiagnosticsTab api={api} diagnostics={diagnostics()} onRefresh={() => refreshTab('diagnostics', true)} />
+          </Match>
+        </Switch>
+      </div>
+    </Locale>
   );
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import spanish from '../../openchamber/i18n/locales/es.json' with { type: 'json' };
 import { formatResetTime } from '../service-client/service-client.ts';
 import { deferred, flush, getByRole, mountView, queryAllByRole } from '../testing/testing.ts';
 
@@ -12,7 +13,7 @@ function ok(body: unknown): GuestRequestResult {
   return { body: JSON.stringify(body), status: 200 };
 }
 
-function account(fiveHourLeft = 0.6): GuestRequestResult {
+function account(fiveHourLeft: null | number = 0.6): GuestRequestResult {
   return ok({
     auth: { account: 'dev@example.com', method: 'Google OAuth', signedIn: true, summary: 'Signed in' },
     binaryPath: '/bin/agy',
@@ -23,7 +24,12 @@ function account(fiveHourLeft = 0.6): GuestRequestResult {
       groups: [
         {
           buckets: [
-            { id: 'gemini-5h', remaining_fraction: fiveHourLeft, reset_time: '2026-12-11T20:00:05Z', window: '5h' },
+            {
+              id: 'gemini-5h',
+              remaining_fraction: fiveHourLeft ?? undefined,
+              reset_time: '2026-12-11T20:00:05Z',
+              window: '5h',
+            },
             { id: 'gemini-weekly', remaining_fraction: 0.9, window: 'weekly' },
           ],
           name: 'Gemini Models',
@@ -56,6 +62,37 @@ afterEach(() => {
 });
 
 describe('StatusSection', () => {
+  it('updates the frame title, accessible actions and quota labels when the language changes', async () => {
+    const onLocale = vi.fn<NonNullable<StatusHost['onLocale']>>();
+    const host = { ...makeHost(() => Promise.resolve(account())), onLocale };
+    const view = mountView(() => <StatusSection host={host} />);
+
+    await flush();
+    expect(document.title).toBe('Antigravity Status');
+
+    onLocale.mock.calls[0]?.[0]('es');
+    await flush();
+
+    expect(document.title).toBe(spanish.status.title);
+    expect(getByRole(view.root, 'button', spanish.common.refresh)).toBeTruthy();
+    expect(getByRole(view.root, 'progressbar', `Gemini (${spanish.quota.weekly})`)).toBeTruthy();
+
+    view.dispose();
+  });
+
+  it('labels missing quota without drawing a bar or warning for it', async () => {
+    const host = makeHost(() => Promise.resolve(account(null)));
+    const view = mountView(() => <StatusSection host={host} />);
+
+    await flush();
+
+    expect(view.root.textContent).toContain('Unavailable');
+    expect(view.root.textContent).not.toContain('Low quota');
+    expect(queryAllByRole(view.root, 'progressbar')).toHaveLength(1);
+
+    view.dispose();
+  });
+
   it('asks the host for its content height whenever it changes, and stops when unmounted', async () => {
     const observers: { readonly callback: () => void; readonly disconnect: () => void }[] = [];
 
@@ -128,7 +165,13 @@ describe('StatusSection', () => {
 
     getByRole(view.root, 'button', 'Refresh').click();
     await flush();
-    expect(serviceRequest).toHaveBeenLastCalledWith({ method: 'GET', path: '/account?fresh=1' });
+
+    expect(serviceRequest).toHaveBeenLastCalledWith({
+      method: 'GET',
+      path: '/account?fresh=1',
+      query: { messages: 'deferred' },
+    });
+
     view.dispose();
   });
 
@@ -191,7 +234,7 @@ describe('StatusSection', () => {
       .mockResolvedValueOnce({ body: JSON.stringify({ message: 'Offline' }), status: 500 })
       .mockResolvedValueOnce(
         ok({
-          auth: { signedIn: false, summary: 'Not signed in.' },
+          auth: { signedIn: false, summary: '' },
           binaryPath: null,
           credits: null,
           installed: false,

@@ -1,5 +1,7 @@
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show, useContext } from 'solid-js';
 
+import { MISSING_FIELDS, MISSING_TARGET } from '../../locale/locale.messages.ts';
+import { Locale } from '../../locale/locale.ts';
 import {
   Badge,
   Button,
@@ -33,6 +35,8 @@ function modelsMatching(models: readonly ModelItem[], query: string): readonly M
  * @returns Rendered Tools workspace.
  */
 export function ToolsTab(props: ToolsTabProps): JSX.Element {
+  const { t } = useContext(Locale);
+
   const [isBusy, setBusy] = createSignal(false);
   const [feedback, setFeedback] = createSignal<ActionFeedback | null>(null);
   const [isAddingMcp, setAddingMcp] = createSignal(false);
@@ -111,7 +115,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
     const target = mcpTarget().trim();
 
     if (!name || !target) {
-      setFeedback({ ok: false, text: 'Enter both a server name and a command or URL.' });
+      setFeedback(MISSING_FIELDS);
 
       return;
     }
@@ -144,7 +148,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
     const target = pluginTarget().trim();
 
     if (!target) {
-      setFeedback({ ok: false, text: 'Enter a plugin name or marketplace target.' });
+      setFeedback(MISSING_TARGET);
 
       return;
     }
@@ -172,49 +176,49 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
         action={(
           <Button
             disabled={isBusy()}
-            label={isAddingMcp() ? 'Close' : 'Add server'}
+            label={isAddingMcp() ? t('tools.servers.close') : t('tools.servers.add')}
             onClick={() => setAddingMcp(!isAddingMcp())}
             size="sm"
             variant="outline"
           />
         )}
-        title="MCP Servers">
+        title={t('tools.servers.title')}>
         <Show when={isAddingMcp()}>
           <Card>
             <div class="form-grid">
               <TextField
                 disabled={isBusy()}
-                label="Server name"
+                label={t('tools.servers.name')}
                 onChange={setMcpName}
-                placeholder="e.g. fs"
+                placeholder={t('tools.servers.name-example')}
                 value={mcpName()}
               />
 
               <Select
                 disabled={isBusy()}
-                label="Transport"
+                label={t('tools.servers.transport')}
                 onChange={(value) => setMcpType(value === 'http' ? 'http' : 'stdio')}
                 options={[
-                  { id: 'stdio', label: 'stdio command' },
-                  { id: 'http', label: 'http endpoint' },
+                  { id: 'stdio', label: t('tools.servers.stdio') },
+                  { id: 'http', label: t('tools.servers.http') },
                 ]}
                 value={mcpType()}
               />
 
               <TextField
                 disabled={isBusy()}
-                label={mcpType() === 'http' ? 'Server URL' : 'Command'}
+                label={mcpType() === 'http' ? t('tools.servers.url') : t('tools.servers.command')}
                 onChange={setMcpTarget}
-                placeholder={mcpType() === 'http' ? 'https://example.com/mcp' : 'e.g. npx'}
+                placeholder={mcpType() === 'http' ? 'https://example.com/mcp' : t('tools.servers.command-example')}
                 value={mcpTarget()}
               />
 
               <Show when={mcpType() === 'stdio'}>
                 <TextField
                   disabled={isBusy()}
-                  label="Arguments (optional)"
+                  label={t('tools.servers.arguments')}
                   onChange={setMcpArgs}
-                  placeholder="Space-separated"
+                  placeholder={t('tools.servers.space-separated')}
                   value={mcpArgs()}
                 />
               </Show>
@@ -222,7 +226,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
               <div class="row-start">
                 <Button
                   disabled={isBusy()}
-                  label="Save server"
+                  label={t('tools.servers.save')}
                   onClick={() => void handleAddMcp()}
                   size="sm"
                   variant="default"
@@ -232,10 +236,10 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
           </Card>
         </Show>
 
-        <ResourceView errorTitle="MCP servers unavailable" lines={3} resource={props.mcpServers}>
+        <ResourceView errorTitle={t('tools.servers.unavailable')} lines={3} resource={props.mcpServers}>
           {(servers) => (
             <Show
-              fallback={<p class="empty-state">No MCP servers configured in agy. Use “Add server” to register one.</p>}
+              fallback={<p class="empty-state">{t('tools.servers.empty')}</p>}
               when={servers().length > 0}>
               <div class="item-list">
                 <For each={servers()} keyed={(server) => server.name}>
@@ -260,9 +264,9 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
 
                       <div class="item-footer">
                         <Button
-                          ariaLabel={`Remove ${server().name}`}
+                          ariaLabel={`${t('tools.servers.remove')} ${server().name}`}
                           disabled={isBusy()}
-                          label="Remove"
+                          label={t('tools.servers.remove')}
                           onClick={() => setRemovingMcp(server().name)}
                           size="sm"
                           variant="destructive"
@@ -272,8 +276,8 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
                       <Show when={removingMcp() === server().name}>
                         <ConfirmRow
                           busy={isBusy()}
-                          confirmLabel="Remove"
-                          message={`Remove MCP server "${server().name}" from agy?`}
+                          confirmLabel={t('tools.servers.remove')}
+                          message={t('tools.servers.confirm-remove', { name: server().name })}
                           onCancel={() => setRemovingMcp(null)}
                           onConfirm={() => void handleRemoveMcp(server().name)}
                         />
@@ -291,34 +295,34 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
         action={(
           <Button
             disabled={isBusy()}
-            label={isCheckingPlugin() ? 'Close check' : 'Check plugin'}
+            label={isCheckingPlugin() ? t('tools.plugins.close-check') : t('tools.plugins.check')}
             onClick={() => setCheckingPlugin(!isCheckingPlugin())}
             size="sm"
             variant="outline"
           />
         )}
-        title="Plugins">
+        title={t('tools.plugins.title')}>
         <Show when={isCheckingPlugin()}>
           <Card class="plugin-check">
             <TextField
               disabled={isBusy()}
-              label="Local plugin path"
+              label={t('tools.plugins.local-path')}
               onChange={(path) => {
                 setPluginPath(path);
                 setValidation(null);
               }}
-              placeholder="/path/to/plugin.zip"
+              placeholder={t('tools.plugins.path-example')}
               value={pluginPath()}
             />
 
             <span class="muted">
-              Enter an absolute folder, plugin.json or ZIP path on the CLI host. Warnings fail the check. Nothing is installed.
+              {t('tools.plugins.instructions')}
             </span>
 
             <div class="row-start">
               <Button
                 disabled={isBusy() || !pluginPath().trim()}
-                label="Validate"
+                label={t('tools.plugins.validate')}
                 onClick={() => void validatePlugin()}
                 size="sm"
                 variant="default"
@@ -333,15 +337,15 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
           <div class="install-row label-hidden">
             <TextField
               disabled={isBusy()}
-              label="Plugin to install"
+              label={t('tools.plugins.target')}
               onChange={setPluginTarget}
-              placeholder="Install plugin (name or plugin@marketplace)"
+              placeholder={t('tools.plugins.placeholder')}
               value={pluginTarget()}
             />
 
             <Button
               disabled={isBusy()}
-              label="Install"
+              label={t('tools.plugins.install')}
               onClick={() => void handleInstallPlugin()}
               size="sm"
               variant="default"
@@ -351,7 +355,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
           <div class="row-start">
             <Button
               disabled={isBusy()}
-              label="Import from Claude"
+              label={t('tools.plugins.import-claude')}
               onClick={() => void didActionSucceed(props.api.importPlugins, 'claude')}
               size="sm"
               variant="outline"
@@ -359,7 +363,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
 
             <Button
               disabled={isBusy()}
-              label="Import from Gemini"
+              label={t('tools.plugins.import-gemini')}
               onClick={() => void didActionSucceed(props.api.importPlugins, 'gemini')}
               size="sm"
               variant="outline"
@@ -367,12 +371,12 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
           </div>
         </Card>
 
-        <ResourceView errorTitle="Plugins unavailable" lines={2} resource={props.plugins}>
+        <ResourceView errorTitle={t('tools.plugins.unavailable')} lines={2} resource={props.plugins}>
           {(plugins) => (
             <Show
               fallback={(
                 <p class="empty-state">
-                  No agy plugins installed. Install by name above or import from Claude/Gemini.
+                  {t('tools.plugins.empty')}
                 </p>
               )}
               when={plugins().length > 0}>
@@ -405,9 +409,9 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
 
                       <div class="item-footer">
                         <Button
-                          ariaLabel={`Uninstall ${plugin().name}`}
+                          ariaLabel={`${t('tools.plugins.uninstall')} ${plugin().name}`}
                           disabled={isBusy()}
-                          label="Uninstall"
+                          label={t('tools.plugins.uninstall')}
                           onClick={() => setUninstallingPlugin(plugin().name)}
                           size="sm"
                           variant="destructive"
@@ -417,8 +421,8 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
                       <Show when={uninstallingPlugin() === plugin().name}>
                         <ConfirmRow
                           busy={isBusy()}
-                          confirmLabel="Uninstall"
-                          message={`Uninstall agy plugin "${plugin().name}"?`}
+                          confirmLabel={t('tools.plugins.uninstall')}
+                          message={t('tools.plugins.confirm-uninstall', { name: plugin().name })}
                           onCancel={() => setUninstallingPlugin(null)}
                           onConfirm={() => void handleUninstallPlugin(plugin().name)}
                         />
@@ -432,16 +436,16 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
         </ResourceView>
       </Section>
 
-      <Section title="Available Models" wide={true}>
-        <ResourceView errorTitle="Models unavailable" lines={3} resource={props.models}>
+      <Section title={t('tools.models.title')} wide={true}>
+        <ResourceView errorTitle={t('tools.models.unavailable')} lines={3} resource={props.models}>
           {(models) => (
             <Card>
-              <SearchField label="Filter models" onChange={setModelQuery} placeholder="Filter models…" value={modelQuery()} />
+              <SearchField label={t('tools.models.filter')} onChange={setModelQuery} placeholder={t('tools.models.placeholder')} value={modelQuery()} />
 
               <Show
                 fallback={(
                   <p class="empty-state">
-                    {models().length === 0 ? 'Sign in to agy to inspect available models.' : 'No models match your filter.'}
+                    {models().length === 0 ? t('tools.models.sign-in') : t('tools.models.empty')}
                   </p>
                 )}
                 when={filteredModels().length > 0}>

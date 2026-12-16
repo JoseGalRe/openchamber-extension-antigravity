@@ -1,6 +1,16 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack, useContext } from 'solid-js';
 
-import { isValidLoginCode } from '../../../agy/login-code/login-code.ts';
+import { isValidLoginCode, LOGIN_CODE_MAX } from '../../../agy/login-code/login-code.ts';
+import { messageText } from '../../../openchamber/i18n/i18n.ts';
+import {
+  INVALID_CODE,
+  MISSING_CODE,
+  SIGN_IN_FAILED,
+  SIGN_IN_STOPPED,
+  SIGN_IN_TIMEOUT,
+  SIGNED_IN,
+} from '../../locale/locale.messages.ts';
+import { Locale, signedOutSummary } from '../../locale/locale.ts';
 import { formatQuotaMeters, httpsUrlOf } from '../../service-client/service-client.ts';
 import {
   Badge,
@@ -20,6 +30,7 @@ import { RemoteControlSection } from './remote-control-section.tsx';
 
 import type { AgyLoginState } from '../../../agy/cli/cli.types.ts';
 import type { AccountSnapshot } from '../../../agy/commands/commands.types.ts';
+import type { FrameMessage } from '../../locale/locale.types.ts';
 import type { QuotaMeterItem } from '../../service-client/service-client.types.ts';
 import type { ActionFeedback } from '../../ui/ui.types.ts';
 import type { AccountTabProps, HiddenLogin, WaitingLoginState } from '../panel.types.ts';
@@ -36,14 +47,7 @@ const LOGIN_POLL_MS = 2000;
  */
 const LOGIN_POLL_LIMIT = 160;
 
-const CODE_MAX_LENGTH = 512;
-
-const WAITING_TEXT: Readonly<Record<WaitingLoginState, string>> = {
-  completing: 'Completing sign-in in agy…',
-  starting: 'Waiting for agy to print the sign-in URL…',
-};
-
-function failure(text: string): ActionFeedback {
+function failure(text: FrameMessage): ActionFeedback {
   return { ok: false, text };
 }
 
@@ -71,6 +75,10 @@ function loginKey(login: AgyLoginState | null): string {
  * @returns Rendered Account workspace.
  */
 export function AccountTab(props: AccountTabProps): JSX.Element {
+  const locale = useContext(Locale);
+
+  const { notify, t } = locale;
+
   const [loginState, setLoginState] = createSignal<AgyLoginState | null>(null);
   const [hiddenLogin, setHiddenLogin] = createSignal<HiddenLogin>();
 
@@ -135,7 +143,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
       return '';
     }
 
-    return usage.ok ? 'No quota windows reported.' : usage.error;
+    return usage.ok ? t('quota.empty') : messageText(usage.error, t);
   }
 
   const usageFallback = createMemo(readUsageFallback);
@@ -143,7 +151,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
   function readMeters(): readonly QuotaMeterItem[] {
     const snapshot = props.account.value;
 
-    return snapshot ? formatQuotaMeters(snapshot.usage) : [];
+    return snapshot ? formatQuotaMeters(snapshot.usage, locale.language) : [];
   }
 
   const meters = createMemo(readMeters);
@@ -179,11 +187,12 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
     setLoginState(null);
 
     if (login?.state === 'failed') {
+      notify(SIGN_IN_FAILED);
       setFeedback(failure(login.message));
     } else if (after?.auth.signedIn) {
-      setFeedback({ ok: true, text: 'Signed in to Antigravity.' });
+      setFeedback(SIGNED_IN);
     } else {
-      setFeedback(failure('Sign-in stopped before agy finished it.'));
+      setFeedback(SIGN_IN_STOPPED);
     }
   }
 
@@ -219,7 +228,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
       // Hide that login in later snapshots too, so the effect does not start over on it.
       setAbandonedLogin(loginKey(untrack(activeLogin)));
       setLoginState(null);
-      setFeedback(failure('agy did not finish the sign-in in time. Try again.'));
+      setFeedback(SIGN_IN_TIMEOUT);
     }
 
     async function poll(): Promise<void> {
@@ -289,22 +298,25 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
 
     setLoginState(result.value);
 
-    if (result.value.state === 'failed') {
-      setFeedback(failure(result.value.message));
+    if (result.value.state !== 'failed') {
+      return;
     }
+
+    notify(SIGN_IN_FAILED);
+    setFeedback(failure(result.value.message));
   }
 
   async function handleSubmitCode(): Promise<void> {
     const code = authCode().trim();
 
     if (!code) {
-      setFeedback(failure('Paste the authorization code from Google first.'));
+      setFeedback(MISSING_CODE);
 
       return;
     }
 
     if (!isValidLoginCode(code)) {
-      setFeedback(failure(`The authorization code must be one line of at most ${CODE_MAX_LENGTH} characters, without tabs or control characters.`));
+      setFeedback(INVALID_CODE);
 
       return;
     }
@@ -332,7 +344,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
 
     if (result.value.state === 'succeeded') {
       setLoginState(null);
-      setFeedback({ ok: true, text: 'Signed in to Antigravity.' });
+      setFeedback(SIGNED_IN);
       await refreshAfterLogin();
 
       return;
@@ -341,9 +353,12 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
     // `completing` is followed by the poll; `failed` ends the sign-in.
     setLoginState(result.value);
 
-    if (result.value.state === 'failed') {
-      setFeedback(failure(result.value.message));
+    if (result.value.state !== 'failed') {
+      return;
     }
+
+    notify(SIGN_IN_FAILED);
+    setFeedback(failure(result.value.message));
   }
 
   async function handleCancelLogin(): Promise<void> {
@@ -395,15 +410,19 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
   return (
     <div class="tab-page">
       <div class="tab-grid">
-        <ResourceView errorTitle="Service unavailable" lines={4} resource={props.account}>
+        <ResourceView errorTitle={t('service.unavailable')} lines={4} resource={props.account}>
           {(account) => (
             <>
-              <Section title="Session">
+              <Section title={t('account.session')}>
+                <Show when={account().machine}>
+                  {(machine) => <FieldRow label={t('account.cli-host')} mono={true} value={machine()} />}
+                </Show>
+
                 <Show
                   fallback={(
                     <Banner
-                      body="Install the official agy CLI (on PATH or ~/.local/bin) and refresh to manage your account."
-                      title="agy CLI not found"
+                      body={t('account.install-cli')}
+                      title={t('account.cli-missing')}
                       tone="warning"
                     />
                   )}
@@ -414,18 +433,18 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                         <span class="dot" data-tone={account().auth.signedIn ? 'success' : 'warning'} />
 
                         <strong class="truncate">
-                          {account().auth.account ?? (account().auth.signedIn ? 'Signed in' : 'Signed out')}
+                          {account().auth.account ?? (account().auth.signedIn ? t('account.signed-in') : t('account.signed-out'))}
                         </strong>
                       </div>
 
                       <Badge
-                        label={account().auth.signedIn ? (account().auth.method ?? 'Signed in') : 'Not signed in'}
+                        label={account().auth.signedIn ? (account().auth.method ?? t('account.signed-in')) : t('account.not-signed-in')}
                         tone={account().auth.signedIn ? 'success' : 'warning'}
                       />
                     </div>
 
                     <Show when={!account().auth.signedIn}>
-                      <p class="outcome muted">{account().auth.summary}</p>
+                      <p class="outcome muted">{signedOutSummary(account().auth, t)}</p>
                     </Show>
 
                     <div class="row-start">
@@ -433,7 +452,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                         fallback={(
                           <Button
                             disabled={isBusy() || isWaiting()}
-                            label="Sign in with Google"
+                            label={t('account.sign-in.google')}
                             onClick={() => void handleStartLogin()}
                             size="sm"
                             variant="default"
@@ -442,7 +461,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                         when={account().auth.signedIn}>
                         <Button
                           disabled={isBusy()}
-                          label="Sign out"
+                          label={t('account.sign-out')}
                           onClick={() => setConfirmingLogout(true)}
                           size="sm"
                           variant="outline"
@@ -453,8 +472,8 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                     <Show when={isConfirmingLogout()}>
                       <ConfirmRow
                         busy={isBusy()}
-                        confirmLabel="Sign out"
-                        message="Clear saved agy credentials on this machine?"
+                        confirmLabel={t('account.sign-out')}
+                        message={t('account.confirm-sign-out')}
                         onCancel={() => setConfirmingLogout(false)}
                         onConfirm={() => void handleLogout()}
                       />
@@ -464,14 +483,16 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                       {(state) => (
                         <div class="form-grid">
                           <p class="outcome muted" role="status">
-                            {WAITING_TEXT[state()]}
+                            {state() === 'completing'
+                              ? t('account.sign-in.waiting-completion')
+                              : t('account.sign-in.waiting-url')}
                           </p>
 
                           <div class="row-start">
                             <Button
-                              ariaLabel="Cancel sign-in"
+                              ariaLabel={t('account.sign-in.cancel')}
                               disabled={isCancelling()}
-                              label="Cancel"
+                              label={t('common.cancel')}
                               onClick={() => void handleCancelLogin()}
                               size="sm"
                               variant="ghost"
@@ -485,7 +506,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                       {(url) => (
                         <div class="form-grid">
                           <p class="outcome muted">
-                            Open the Google authorization URL in your browser, then paste the returned code below.
+                            {t('account.sign-in.instructions')}
                           </p>
 
                           <div class="login-url-box mono">{url()}</div>
@@ -493,7 +514,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                           <div class="row-start">
                             <Button
                               disabled={isBusy()}
-                              label="Open sign-in URL"
+                              label={t('account.sign-in.open-url')}
                               onClick={() => void handleOpenUrl(url())}
                               size="sm"
                               variant="default"
@@ -501,16 +522,16 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
 
                             <Button
                               disabled={isBusy()}
-                              label="Copy URL"
+                              label={t('account.sign-in.copy-url')}
                               onClick={() => void props.onCopy(url()).then((outcome) => setFeedback(outcome))}
                               size="sm"
                               variant="outline"
                             />
 
                             <Button
-                              ariaLabel="Cancel sign-in"
+                              ariaLabel={t('account.sign-in.cancel')}
                               disabled={isCancelling()}
-                              label="Cancel"
+                              label={t('common.cancel')}
                               onClick={() => void handleCancelLogin()}
                               size="sm"
                               variant="ghost"
@@ -520,11 +541,11 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                           <TextField
                             autocomplete="off"
                             disabled={isBusy()}
-                            label="Authorization code"
-                            maxLength={CODE_MAX_LENGTH}
+                            label={t('account.sign-in.code')}
+                            maxLength={LOGIN_CODE_MAX}
                             onChange={setAuthCode}
                             password={true}
-                            placeholder="Paste authorization code"
+                            placeholder={t('account.sign-in.placeholder')}
                             spellcheck={false}
                             value={authCode()}
                           />
@@ -532,7 +553,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                           <div class="row-start">
                             <Button
                               disabled={isBusy()}
-                              label={isBusy() ? 'Completing…' : 'Complete sign-in'}
+                              label={isBusy() ? t('account.sign-in.completing') : t('account.sign-in.submit')}
                               onClick={() => void handleSubmitCode()}
                               size="sm"
                               variant="default"
@@ -547,7 +568,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                 </Show>
               </Section>
 
-              <Section title="Quota & Credits">
+              <Section title={t('quota.title')}>
                 <Card>
                   <Show fallback={<p class="outcome muted">{usageFallback()}</p>} when={meters().length > 0}>
                     <div class="item-list">
@@ -559,10 +580,12 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
 
                               <span class="num muted">
                                 <Show when={item().tone === 'error'}>
-                                  <strong class="quota-low error-text">Low · </strong>
+                                  <strong class="quota-low error-text">{`${t('quota.low')} · `}</strong>
                                 </Show>
 
-                                {`${item().usedPercent}% used · ${item().resetLabel}`}
+                                {item().usedPercent === null
+                                  ? t('common.unavailable')
+                                  : `${item().usedPercent}% ${t('quota.used')} · ${item().resetLabel}`}
                               </span>
                             </div>
 
@@ -576,13 +599,13 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                   <Show when={account().credits}>
                     {(credits) => (
                       <div class="field-list">
-                        <FieldRow label="G1 Credits remaining" mono={true} value={String(credits().remainingCredits)} />
+                        <FieldRow label={t('quota.credits-remaining')} mono={true} value={String(credits().remainingCredits)} />
 
                         <Show when={httpsUrlOf(credits().upgradeUri)}>
                           {(uri) => (
                             <div class="row-start">
                               <Button
-                                label="Manage G1 credits"
+                                label={t('quota.manage-credits')}
                                 onClick={() => void props.onOpenUrl(uri()).then((outcome) => setCreditsFeedback(outcome))}
                                 size="sm"
                                 variant="outline"
@@ -610,8 +633,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
       </div>
 
       <p class="tab-footnote">
-        This extension never calls Google and never reads your credentials: everything runs through the official agy
-        CLI on this machine.
+        {t('account.privacy')}
       </p>
     </div>
   );

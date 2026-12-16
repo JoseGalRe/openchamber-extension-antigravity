@@ -1,6 +1,10 @@
 import { HostRequestError } from '@openchamber/sdk';
 import * as z from 'zod/mini';
 
+import { QUOTA_WINDOWS } from '../../openchamber/i18n/i18n.messages.ts';
+import { localizedTextSchema, messageText, translate } from '../../openchamber/i18n/i18n.ts';
+import { FAILURE_MESSAGES } from '../locale/locale.messages.ts';
+
 import type { AgyLoginState } from '../../agy/cli/cli.types.ts';
 import type {
   AccountSnapshot,
@@ -12,6 +16,8 @@ import type {
   RemoteControlStatus,
 } from '../../agy/commands/commands.types.ts';
 import type { UsageGroup, UsageReading } from '../../agy/usage/usage.types.ts';
+import type { Translator } from '../../openchamber/i18n/i18n.types.ts';
+import type { FrameMessage } from '../locale/locale.types.ts';
 import type {
   AntigravityApi,
   FrameServiceHost,
@@ -21,23 +27,10 @@ import type {
 } from './service-client.types.ts';
 import type { GuestRequest } from '@openchamber/sdk';
 
-/**
- * Fallback messages shown when a service call fails without a server message.
- */
-export const SERVICE_FAILURE_TEXT: Readonly<Record<ServiceFailure, string>> = {
-  'bad-answer': 'The local service answered with something unexpected.',
-  'cancelled': 'The panel closed before the action finished.',
-  'job-lost': 'The result of this action was lost; refresh to see the current state.',
-  'needs-approval': 'Allow the local service for Antigravity in Settings → Extensions.',
-  'paused': 'Antigravity is paused in Settings → Extensions.',
-  'refused': 'The local service refused the request.',
-  'service-failed': 'The local service stopped. It restarts on the next refresh.',
-  'still-running': 'Still running in agy; refresh later.',
-  'unreachable': 'Could not reach the local service.',
-};
+const messageSchema = z.union([z.string(), localizedTextSchema]);
 
 const actionResultSchema = z.object({
-  message: z.string(),
+  message: messageSchema,
   ok: z.boolean(),
 });
 
@@ -65,12 +58,12 @@ const loginStateSchema: z.ZodMiniType<AgyLoginState> = z.union([
   z.object({ state: z.literal('awaiting-code'), url: z.string() }),
   z.object({ state: z.literal('completing'), url: z.string() }),
   z.object({ state: z.literal('succeeded') }),
-  z.object({ message: z.string(), state: z.literal('failed') }),
+  z.object({ message: messageSchema, state: z.literal('failed') }),
 ]);
 
 const usageBucketSchema = z.object({
   id: z.string(),
-  remaining_fraction: z.number(),
+  remaining_fraction: z.optional(z.number()),
   reset_time: z.exactOptional(z.string()),
   window: z.string(),
 });
@@ -82,11 +75,12 @@ const usageGroupSchema = z.object({
 
 const usageReadingSchema: z.ZodMiniType<UsageReading> = z.union([
   z.object({ groups: z.array(usageGroupSchema), ok: z.literal(true) }),
-  z.object({ error: z.string(), installed: z.boolean(), ok: z.literal(false) }),
+  z.object({ error: messageSchema, installed: z.boolean(), ok: z.literal(false) }),
 ]);
 
 const authStatusSchema = z.object({
   account: z.exactOptional(z.string()),
+  error: z.exactOptional(messageSchema),
   method: z.exactOptional(z.string()),
   signedIn: z.boolean(),
   summary: z.string(),
@@ -103,6 +97,7 @@ const accountSnapshotSchema: z.ZodMiniType<AccountSnapshot> = z.object({
   credits: z.nullable(creditsSchema),
   installed: z.boolean(),
   login: z.nullable(loginStateSchema),
+  machine: z.exactOptional(z.string()),
   usage: usageReadingSchema,
 });
 
@@ -127,6 +122,7 @@ const conversationsPreviewSchema: z.ZodMiniType<ConversationsPreview> = z.object
 });
 
 const remoteControlSchema: z.ZodMiniType<RemoteControlStatus> = z.object({
+  account: z.optional(z.string()),
   active: z.boolean(),
   instanceName: z.string(),
   instanceUrl: z.exactOptional(z.string()),
@@ -200,60 +196,70 @@ function failureOf(error: unknown): ServiceFailure {
   }
 }
 
-function refusalMessage(body: unknown): string {
+function refusalMessage(body: unknown): FrameMessage {
   const record = body !== null && typeof body === 'object' && 'message' in body ? body : null;
 
-  return typeof record?.message === 'string' && record.message ? record.message : SERVICE_FAILURE_TEXT.refused;
+  const message = messageSchema.safeParse(record?.message);
+
+  return message.success && message.data ? message.data : FAILURE_MESSAGES.refused;
 }
 
 /**
  * Formats a quota reset timestamp for display.
  *
  * @param resetTime Optional ISO timestamp returned by `agy /usage`.
+ * @param language Host locale for the date and label.
  *
  * @returns Short reset label or `Not started` when unused.
  */
-export function formatResetTime(resetTime = ''): string {
+export function formatResetTime(resetTime = '', language = 'en'): string {
+  const t: Translator = translate.bind(null, language);
   const parsed = Date.parse(resetTime);
 
   if (!Number.isFinite(parsed) || parsed <= 0) {
-    return 'Not started';
+    return t('quota.not-started');
   }
 
-  const formatted = new Date(parsed).toLocaleString(undefined, {
+  const formatted = new Date(parsed).toLocaleString(language, {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     month: 'short',
   });
 
-  return `Resets ${formatted}`;
+  return `${t('quota.resets')} ${formatted}`;
 }
 
 /**
  * Formats a quota reset timestamp in full, with weekday, year, seconds and time zone, for a tooltip.
  *
  * @param resetTime Optional ISO timestamp returned by `agy /usage`.
+ * @param language Host locale for the date and label.
  *
  * @returns The exact reset date and time, or `null` when the window is unused.
  */
-export function formatResetTitle(resetTime = ''): null | string {
+export function formatResetTitle(resetTime = '', language = 'en'): null | string {
   const parsed = Date.parse(resetTime);
 
   if (!Number.isFinite(parsed) || parsed <= 0) {
     return null;
   }
 
-  const formatted = new Date(parsed).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' });
+  const t: Translator = translate.bind(null, language);
+  const formatted = new Date(parsed).toLocaleString(language, { dateStyle: 'full', timeStyle: 'long' });
 
-  return `Resets ${formatted}`;
+  return `${t('quota.resets')} ${formatted}`;
 }
 
 function isGeminiGroup(group: UsageGroup): boolean {
   return group.buckets.some((bucket) => bucket.id.startsWith('gemini-'));
 }
 
-function meterTone(usedPercent: number): 'error' | 'primary' | 'warning' {
+function meterTone(usedPercent: null | number): 'error' | 'primary' | 'warning' {
+  if (usedPercent === null) {
+    return 'primary';
+  }
+
   if (usedPercent >= 90) {
     return 'error';
   }
@@ -261,21 +267,22 @@ function meterTone(usedPercent: number): 'error' | 'primary' | 'warning' {
   return usedPercent >= 70 ? 'warning' : 'primary';
 }
 
-const METER_WINDOWS = ['5h', 'weekly'] as const;
-
 /**
  * Converts a `UsageReading` into ordered `QuotaMeterItem` rows: Gemini windows first, named `Gemini (<window>)`, then
  * every other group's windows, named `Others (<window>)`. A second group with a window already named keeps its own
  * name, `<group name> (<window>)`, as the Usage card does.
  *
  * @param usage Usage reading returned by the local Service.
+ * @param language Host locale for dates and window labels.
  *
  * @returns Ordered meter rows for UI display.
  */
-export function formatQuotaMeters(usage: UsageReading): readonly QuotaMeterItem[] {
+export function formatQuotaMeters(usage: UsageReading, language = 'en'): readonly QuotaMeterItem[] {
   if (!usage.ok) {
     return [];
   }
+
+  const t: Translator = translate.bind(null, language);
 
   const items: QuotaMeterItem[] = [];
   const taken = new Set<string>();
@@ -283,25 +290,29 @@ export function formatQuotaMeters(usage: UsageReading): readonly QuotaMeterItem[
   const sortedGroups = usage.groups.toSorted((first, second) => Number(isGeminiGroup(second)) - Number(isGeminiGroup(first)));
 
   for (const group of sortedGroups) {
-    const prefix = isGeminiGroup(group) ? 'Gemini' : 'Others';
+    const prefix = isGeminiGroup(group) ? 'Gemini' : t('quota.others');
 
-    for (const windowKey of METER_WINDOWS) {
+    for (const [windowKey, windowLabel] of QUOTA_WINDOWS) {
       const bucket = group.buckets.find((candidate) => candidate.window === windowKey);
 
       if (!bucket) {
         continue;
       }
 
-      const preferred = `${prefix} (${windowKey})`;
-      const label = taken.has(preferred) ? `${group.name} (${windowKey})` : preferred;
-      const used = Math.round(Math.min(100, Math.max(0, (1 - bucket.remaining_fraction) * 100)) * 10) / 10;
+      const window = messageText(windowLabel, t);
+      const preferred = `${prefix} (${window})`;
+      const label = taken.has(preferred) ? `${group.name} (${window})` : preferred;
+
+      const used = bucket.remaining_fraction === undefined
+        ? null
+        : Math.round(Math.min(100, Math.max(0, (1 - bucket.remaining_fraction) * 100)) * 10) / 10;
 
       taken.add(label);
 
       items.push({
         label,
-        resetLabel: formatResetTime(bucket.reset_time),
-        resetTitle: formatResetTitle(bucket.reset_time),
+        resetLabel: formatResetTime(bucket.reset_time, language),
+        resetTitle: formatResetTitle(bucket.reset_time, language),
         tone: meterTone(used),
         usedPercent: used,
       });
@@ -414,15 +425,15 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     let text: string;
 
     try {
-      ({ body: text, status } = await host.serviceRequest(request_));
+      ({ body: text, status } = await host.serviceRequest({ ...request_, query: { messages: 'deferred' } }));
     } catch (error: unknown) {
       const failure = failureOf(error);
 
-      return { failure, message: SERVICE_FAILURE_TEXT[failure], ok: false };
+      return { failure, message: FAILURE_MESSAGES[failure], ok: false };
     }
 
     if (status === 404 && notFound) {
-      return { failure: notFound, message: SERVICE_FAILURE_TEXT[notFound], ok: false };
+      return { failure: notFound, message: FAILURE_MESSAGES[notFound], ok: false };
     }
 
     const body = parseJson(text);
@@ -437,7 +448,7 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     // A pending job may come back as 202 Accepted.
     return status < 300 && parsed.success
       ? { ok: true, value: parsed.data }
-      : { failure: 'bad-answer', message: SERVICE_FAILURE_TEXT['bad-answer'], ok: false };
+      : { failure: 'bad-answer', message: FAILURE_MESSAGES['bad-answer'], ok: false };
   }
 
   function post<T>(path: string, payload: unknown, schema: z.ZodMiniType<T>): Promise<ServiceResult<T>> {
@@ -467,14 +478,14 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
       }
 
       if (pollsLeft <= 0) {
-        return { failure: 'still-running', message: SERVICE_FAILURE_TEXT['still-running'], ok: false };
+        return { failure: 'still-running', message: FAILURE_MESSAGES['still-running'], ok: false };
       }
 
       const { jobId } = reply.value;
 
       // Each poll waits for the one before it: a job is asked once every 2 seconds, never twice at once.
       if (!(await didWaitFully(JOB_POLL_MS))) {
-        return { failure: 'cancelled', message: SERVICE_FAILURE_TEXT.cancelled, ok: false };
+        return { failure: 'cancelled', message: FAILURE_MESSAGES.cancelled, ok: false };
       }
 
       // A 404: the Service restarted or dropped the finished job, so its result is gone.

@@ -55,7 +55,7 @@ const client = createAgyClient({
  */
 const server = createService({
   client,
-  readCard: async () => usageCard(await usage.get()),
+  readCard: async (locale) => usageCard(await usage.get(), locale),
   token: process.env.OPENCHAMBER_SERVICE_TOKEN ?? '',
 });
 

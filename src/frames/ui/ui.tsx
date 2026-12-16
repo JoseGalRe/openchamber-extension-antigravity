@@ -8,7 +8,10 @@ import {
   mountTabs,
   mountTextField,
 } from '@openchamber/sdk/ui';
-import { children, createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
+import { children, createEffect, createSignal, For, onCleanup, onSettled, Show, untrack, useContext } from 'solid-js';
+
+import { messageText } from '../../openchamber/i18n/i18n.ts';
+import { Locale } from '../locale/locale.ts';
 
 import type {
   ActionButtonProps,
@@ -52,21 +55,17 @@ function touchDeep(value: unknown): void {
   }
 }
 
-function snapshotProps<P extends object>(props: P): P {
-  const copy = { ...props };
-
-  touchDeep(copy);
-
-  return copy;
-}
-
 function kit<P extends object>(mount: (root: Element, initial: P) => Handle<P>, props: P): HTMLSpanElement {
   const host = document.createElement('span');
 
   host.style.display = 'contents';
 
   function readProps(): P {
-    return snapshotProps(props);
+    const copy = { ...props };
+
+    touchDeep(copy);
+
+    return copy;
   }
 
   const handle = mount(host, untrack(readProps));
@@ -370,19 +369,21 @@ export function Card(props: CardProps): JSX.Element {
  * @returns Rendered meter.
  */
 export function Meter(props: MeterProps): JSX.Element {
-  const clamped = (): number => Math.min(100, Math.max(0, props.value));
+  const clamped = (): number => Math.min(100, Math.max(0, Number(props.value)));
 
   return (
-    <div
-      aria-label={props.label}
-      aria-valuemax={100}
-      aria-valuemin={0}
-      aria-valuenow={clamped()}
-      class="meter"
-      data-tone={props.tone ?? 'primary'}
-      role="progressbar">
-      <span style={{ width: `${clamped()}%` }} />
-    </div>
+    <Show when={props.value !== null}>
+      <div
+        aria-label={props.label}
+        aria-valuemax={100}
+        aria-valuemin={0}
+        aria-valuenow={clamped()}
+        class="meter"
+        data-tone={props.tone ?? 'primary'}
+        role="progressbar">
+        <span style={{ width: `${clamped()}%` }} />
+      </div>
+    </Show>
   );
 }
 
@@ -394,6 +395,8 @@ export function Meter(props: MeterProps): JSX.Element {
  * @returns Rendered confirmation row.
  */
 export function ConfirmRow(props: ConfirmRowProps): JSX.Element {
+  const { t } = useContext(Locale);
+
   let row: HTMLDivElement | undefined;
 
   onSettled(() => row?.querySelector('button')?.focus());
@@ -408,7 +411,7 @@ export function ConfirmRow(props: ConfirmRowProps): JSX.Element {
       <span>{props.message}</span>
 
       <div class="row-start">
-        <Button disabled={Boolean(props.busy)} label="Cancel" onClick={() => props.onCancel()} size="sm" variant="ghost" />
+        <Button disabled={Boolean(props.busy)} label={t('common.cancel')} onClick={() => props.onCancel()} size="sm" variant="ghost" />
 
         <Button
           disabled={Boolean(props.busy)}
@@ -465,13 +468,15 @@ export function SkeletonLines(props: SkeletonLinesProps): JSX.Element {
  * @returns Rendered outcome line, or nothing without feedback.
  */
 export function Outcome(props: OutcomeProps): JSX.Element {
+  const { t } = useContext(Locale);
+
   return (
     <Show when={props.feedback}>
       {(feedback) => (
         <p class={feedback().ok ? 'outcome success-text' : 'outcome error-text'} role={feedback().ok ? 'status' : 'alert'}>
-          <strong>{feedback().ok ? 'Done: ' : 'Error: '}</strong>
+          <strong>{feedback().ok ? t('common.done') : t('common.error')}</strong>
 
-          {feedback().text}
+          {messageText(feedback().text, t)}
         </p>
       )}
     </Show>
@@ -487,10 +492,12 @@ export function Outcome(props: OutcomeProps): JSX.Element {
  * @returns Rendered resource view.
  */
 export function ResourceView<T extends object>(props: ResourceViewProps<T>): JSX.Element {
+  const { t } = useContext(Locale);
+
   return (
     <>
       <Show when={props.resource.status === 'error' && props.resource.error}>
-        {(error) => <Banner body={error()} title={props.errorTitle} tone="error" />}
+        {(error) => <Banner body={messageText(error(), t)} title={props.errorTitle} tone="error" />}
       </Show>
 
       <Show

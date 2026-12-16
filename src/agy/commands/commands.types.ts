@@ -1,3 +1,4 @@
+import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun } from '../cli/cli.types.ts';
 import type { HelpProbe, PrintRunner, UsageReader, UsageReading } from '../usage/usage.types.ts';
 
@@ -10,6 +11,10 @@ export type AuthStatus = {
    */
   readonly account?: string;
   /**
+   * Failure to run the status command, absent when the CLI returned a status.
+   */
+  readonly error?: Message;
+  /**
    * Authentication provider label, such as `Google OAuth`.
    */
   readonly method?: string;
@@ -18,7 +23,7 @@ export type AuthStatus = {
    */
   readonly signedIn: boolean;
   /**
-   * Human-readable summary line from `agy`.
+   * First line from `agy`, empty when the CLI gave none.
    */
   readonly summary: string;
 };
@@ -62,6 +67,10 @@ export type AccountSnapshot = {
    */
   readonly login: AgyLoginState | null;
   /**
+   * Name of the machine executing agy, added by the panel service. Omitted by the CLI client.
+   */
+  readonly machine?: string;
+  /**
    * Latest quota usage reading.
    */
   readonly usage: UsageReading;
@@ -88,7 +97,7 @@ export type ConversationItem = {
    */
   readonly status: string;
   /**
-   * Conversation title.
+   * Conversation title, empty when omitted by the CLI.
    */
   readonly title: string;
 };
@@ -154,7 +163,7 @@ export type ConversationPreviewItem = {
    */
   readonly size: string;
   /**
-   * Conversation title, `(untitled)` when it has none.
+   * Conversation title, empty when omitted by the CLI.
    */
   readonly title: string;
 };
@@ -208,7 +217,7 @@ export type ConversationsPreviewFailed = {
   /**
    * Why, written for the user: `agy`'s first line or what went wrong.
    */
-  readonly message: string;
+  readonly message: Message;
   /**
    * The discriminant.
    */
@@ -255,6 +264,10 @@ export type RemoteControlAction =
  */
 export type RemoteControlStatus = {
   /**
+   * Account reported by the daemon, omitted when the CLI does not identify it.
+   */
+  readonly account?: string | undefined;
+  /**
    * Whether the daemon is currently active.
    */
   readonly active: boolean;
@@ -271,7 +284,7 @@ export type RemoteControlStatus = {
    */
   readonly logHint: string;
   /**
-   * Raw daemon status token, such as `active` or `inactive`.
+   * Daemon state or diagnostic from `agy`, `unknown` if omitted and `unavailable` if the command could not run.
    */
   readonly rawStatus: string;
 };
@@ -425,7 +438,7 @@ export type CommandActionResult = {
   /**
    * Human-readable summary or error message from `agy`.
    */
-  readonly message: string;
+  readonly message: Message;
   /**
    * Whether the command succeeded.
    */

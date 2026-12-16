@@ -150,6 +150,8 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
       ]),
     });
 
+    expect(statusSection).toMatchObject({ source: { interval: 60_000, path: '/status' } });
+    expect(parsed.manifest.contributes.capabilities).toContain('notify');
     expect(providerLogos).toEqual({ antigravity: 'dist/icon.svg' });
   });
 
