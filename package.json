@@ -57,6 +57,7 @@
     "release": "node scripts/release.ts"
   },
   "devDependencies": {
+    "@cspell/dict-es-es": "3.0.10",
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",

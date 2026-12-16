@@ -1,5 +1,16 @@
 {
   "language": "en",
+  "import": ["@cspell/dict-es-es/cspell-ext.json"],
+  "overrides": [
+    {
+      "filename": "{src/openchamber/i18n/locales/es{,-*}.json,src/openchamber/i18n/i18n.test.ts,src/frames/panel/panel.test.tsx}",
+      "dictionaries": ["es-es"]
+    },
+    {
+      "filename": "src/openchamber/i18n/locales/!(en|en-*|es|es-*).json",
+      "includeRegExpList": ["\"[a-z0-9-]+\"\\s*:", "\\{\\{[\\w-]+\\}\\}"]
+    }
+  ],
   "allowCompoundWords": true,
   "ignorePaths": ["**/.git", "**/.vscode", "**/build", "**/coverage", "**/dist", "**/node_modules", "**/pnpm-lock.*"],
   "ignoreRegExpList": ["\\/\\^?.*\\$?\\/"],

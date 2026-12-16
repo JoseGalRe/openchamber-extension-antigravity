@@ -7,6 +7,7 @@
       "DOM.Iterable"
     ],
     "types": [
+      "vite-plus/pack/client",
       "vite-plus/test/globals"
     ],
     "jsx": "preserve",

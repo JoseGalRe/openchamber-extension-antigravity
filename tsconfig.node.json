@@ -8,7 +8,8 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "types": [
-      "node"
+      "node",
+      "vite-plus/pack/client"
     ],
     "strict": true,
     "noUncheckedIndexedAccess": true,

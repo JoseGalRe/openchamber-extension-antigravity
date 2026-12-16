@@ -137,6 +137,10 @@ Google has not certified this extension.
 
 See [AGENTS.md](AGENTS.md). `pnpm ready` checks, builds, zips and tests.
 
+To add a language, copy `src/openchamber/i18n/locales/en.json` to a sibling file named for its language tag
+(for example, `fr.json` or `fr-CA.json`). Translate the values, keeping the keys and `{{name}}` placeholders.
+The next build includes the catalog automatically.
+
 ## License
 
 [MIT](LICENSE), like the plugin it carries.

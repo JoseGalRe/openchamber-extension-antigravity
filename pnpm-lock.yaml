@@ -12,6 +12,9 @@ importers:
         specifier: runtime:26.14.0
         version: runtime:26.14.0
     devDependencies:
+      '@cspell/dict-es-es':
+        specifier: 3.0.10
+        version: 3.0.10
       '@e18e/eslint-plugin':
         specifier: 0.8.1
         version: 0.8.1(eslint@10.16.0)(oxlint@1.96.0(vite-plus@1.9.0(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(typescript@6.0.3)(yaml@2.9.1)))
@@ -241,6 +244,9 @@ packages:
 
   '@cspell/dict-en_us@4.4.43':
     resolution: {integrity: sha512-RK0zfFXSPi0G/zmV9YgUhS2xw9eTV/8DtQ+ouLIiRZ8ejWRt2zhAonu5di+qmIhzhQ62fg7d3tMz3WwRy82yJA==}
+
+  '@cspell/dict-es-es@3.0.10':
+    resolution: {integrity: sha512-L7F/WyYLddSIHvJb5OsqAihMQQ/UhGIPsWyMHSbYXjBof+WYIVHJO9uEPu86LLjAQ1dSBGHR+PigHH+E81mXQw==}
 
   '@cspell/dict-filetypes@3.0.18':
     resolution: {integrity: sha512-yU7RKD/x1IWmDLzWeiItMwgV+6bUcU/af23uS0+uGiFUbsY1qWV/D4rxlAAO6Z7no3J2z8aZOkYIOvUrJq0Rcw==}
@@ -3166,6 +3172,8 @@ snapshots:
   '@cspell/dict-en-gb-mit@3.1.32': {}
 
   '@cspell/dict-en_us@4.4.43': {}
+
+  '@cspell/dict-es-es@3.0.10': {}
 
   '@cspell/dict-filetypes@3.0.18': {}
 
