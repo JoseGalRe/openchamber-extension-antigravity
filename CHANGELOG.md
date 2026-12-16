@@ -1,5 +1,17 @@
 # openchamber-antigravity
 
+## 0.12.0
+
+### Minor Changes
+
+- The panel, Usage card, Work Status and notifications now follow OpenChamber's language. Spanish and English
+  are available. Messages from the Antigravity CLI stay in their original language.
+- Configure the bundled plugin in OpenChamber, including model access, tool sharing, automatic compaction and
+  the OpenCode terminal sidebar. In **OpenCode tool guidance**, choose whether to append your own instructions,
+  replace the default guidance or turn it off. Start a new conversation to apply the change.
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.16.0. Rewind a conversation in OpenCode and continue from
+  the last retained answer, even after a restart. Partial forks require `agy` 1.5.28 or later.
+
 ## 0.11.2
 
 ### Patch Changes
