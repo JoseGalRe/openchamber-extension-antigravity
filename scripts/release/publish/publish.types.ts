@@ -1,11 +1,11 @@
 /**
  * The fields this script reads from the release API.
  */
-export type GiteaRelease = {
+export type Release = {
   /**
    * The files attached to the release.
    */
-  readonly assets: readonly GiteaReleaseAsset[];
+  readonly assets: readonly ReleaseAsset[];
   /**
    * The release page shown to people.
    */
@@ -19,7 +19,7 @@ export type GiteaRelease = {
 /**
  * A file attached to a release.
  */
-export type GiteaReleaseAsset = {
+export type ReleaseAsset = {
   /**
    * The asset's numeric ID, used to delete it before uploading a new build.
    */

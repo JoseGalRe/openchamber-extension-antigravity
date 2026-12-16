@@ -3,7 +3,7 @@ import { join, relative, sep } from 'node:path';
 
 import { zipSync } from 'fflate';
 
-import type { BuiltZip, BundledPluginManifest, PublishedPlugin, ZipSize } from './zip-lib.types.ts';
+import type { BuiltZip, BundledPluginManifest, PublishedPlugin, ZipSize } from './archive.types.ts';
 import type { Zippable } from 'fflate';
 
 /**

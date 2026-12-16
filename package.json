@@ -44,7 +44,7 @@
   "scripts": {
     "prepare": "vp config --no-agent",
     "build": "vp pack",
-    "zip": "vp pack && node scripts/zip.ts",
+    "zip": "vp pack && node scripts/package/zip/zip.ts",
     "test": "vp test",
     "test:coverage": "vp test --coverage",
     "lint:check": "vp lint",
@@ -54,7 +54,7 @@
     "eslint:fix": "eslint --ext .ts,.tsx,.json --cache --cache-location ./node_modules/.cache/eslint.json --flag unstable_native_nodejs_ts_config --concurrency auto --fix",
     "cspell:check": "cspell lint",
     "ready": "vp check --no-fmt && pnpm run eslint:check && pnpm run cspell:check && pnpm run zip && vp test --coverage",
-    "release": "node scripts/release.ts"
+    "release": "node scripts/release/publish/publish.ts"
   },
   "devDependencies": {
     "@cspell/dict-es-es": "3.0.10",

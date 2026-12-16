@@ -5,20 +5,38 @@
 Pushes to `main` run nothing. A `v<version>` tag runs `.github/workflows/publish.yml`. Pull requests and manual
 runs use `.github/workflows/ci.yml` to run the same `pnpm ready` checks without publishing.
 
+Node runs the workflow scripts directly, without an install. `scripts/ci/check-publish/check-publish.ts` checks
+the tag and looks up the exact package version anonymously. Only an HTTP 404 allows a new publish. A matching
+version skips that step; an unexpected response stops the job. The ZIP still comes from `pnpm ready` on reruns.
+
 ## Releases
+
+`pnpm release` publishes to the server for `origin` using its `/api/v1/repos` release API. Configure the server
+once per clone. Store only the name of the token environment variable in Git, never its value:
+
+```bash
+git config --local release.url https://git.example.org
+git config --local release.tokenEnv RELEASE_TOKEN
+```
+
+Use the server's base URL, without `/api/v1`. `release.tokenEnv` defaults to `RELEASE_TOKEN`. To override the
+destination for one run, supply both `RELEASE_URL` and `RELEASE_TOKEN`; the override ignores the local token
+variable setting. `pnpm release --dry-run` checks the working tree, version, tag and notes without credentials,
+pushes or uploads.
+
+Release in this order:
 
 1. Bump `version` in `package.json` and write its `## <version>` section in `CHANGELOG.md` (`### Minor Changes` or
    `### Patch Changes`, one bullet per change, written for the user). Commit.
-2. Run `pnpm release` (`scripts/release.ts`) with the release token configured. It refuses uncommitted tracked
-   changes, a missing CHANGELOG section, or a tag `v<version>` that points elsewhere. It pushes the branch and the
-   tag (created on HEAD when missing), builds the ZIP again (`pnpm run zip`), and creates or updates the release
-   with that section as its notes and the ZIP attached.
-   `pnpm release --dry-run` only checks and prints.
+2. Run `pnpm release` (`scripts/release/publish/publish.ts`) with the token in the configured environment variable.
+   It refuses uncommitted tracked changes, a missing CHANGELOG section, or a tag `v<version>` that points elsewhere.
+   It pushes the branch and the tag (created on HEAD when missing), builds the ZIP again (`pnpm run zip`), and
+   creates or updates the release with that section as its notes and the ZIP attached.
 3. Push `main` and the tag to GitHub: `git push github main v<version>`. `.github/workflows/publish.yml` checks that
    the tag is package.json's version, runs `pnpm ready`, and runs `npm publish` with npm trusted publishing (OIDC,
-   `id-token: write`, provenance), skipping a version npm already has. The `release` job creates or updates
-   the GitHub release with the same notes (`scripts/release-notes.ts`) and the
-   ZIP of that build. Actions are pinned to commit SHAs with the version in a comment; update both together.
+   `id-token: write`, provenance), skipping a version npm already has. The `release` job runs
+   `scripts/ci/github-release/github-release.ts` with the same notes (`scripts/release/metadata/metadata.ts`) and the ZIP
+   of that build. Actions are pinned to commit SHAs with the version in a comment; update both together.
 4. After the release is published, `publish.yml` calls `stable.yml`. The `release` and `stable` jobs have
    `contents: write`. Check that `stable` now has the release version in `package.json` and a verified commit.
 
@@ -28,10 +46,10 @@ OpenChamber tracks `#stable` by the version in its root `package.json`. This bra
 contains only the files in the latest stable release ZIP. Its ruleset requires signed commits and blocks deletion
 and force pushes. Never merge `main` into it.
 
-`stable.yml` verifies the release tag and commit signatures, checks the immutable asset's SHA-256, and refuses a
-downgrade. `scripts/stable.ts` sends file changes and deletions to GitHub's `createCommitOnBranch` with the
-checked-out `stable` head as `expectedHeadOid`. GitHub signs the bot's commit. A concurrent change fails the
-update rather than overwriting it.
+`stable.yml` runs `scripts/ci/stable/stable.ts`. Its `downloadStable` step verifies the release tag and commit
+signatures, checks the immutable asset's SHA-256 and refuses a downgrade. The script then sends file changes
+and deletions to GitHub's `createCommitOnBranch` with the checked-out `stable` head as `expectedHeadOid`.
+GitHub signs the bot's commit. A concurrent change fails the update rather than overwriting it.
 
 To retry without republishing, run **Actions → Update stable → Run workflow** on `main`. It reads the latest
 immutable release and makes no commit when the files already match.

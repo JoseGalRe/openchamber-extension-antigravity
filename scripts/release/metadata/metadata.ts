@@ -1,4 +1,33 @@
-import type { Repository } from './release-lib.types.ts';
+import { readFile, writeFile } from 'node:fs/promises';
+
+import packageJson from '../../../package.json' with { type: 'json' };
+
+import type { ReleaseTarget, Repository } from './metadata.types.ts';
+
+/**
+ * Selects the release server without forwarding the clone's named credential to an override.
+ *
+ * @param override The optional `RELEASE_URL` for this invocation.
+ * @param localUrl The clone's configured server, or an empty string if unset.
+ * @param localTokenEnv The clone's token variable name, defaulting to `RELEASE_TOKEN`.
+ *
+ * @returns The destination and token variable name, or `null` for a missing or invalid server.
+ */
+export function releaseTarget(override: string | undefined, localUrl: string, localTokenEnv: string): null | ReleaseTarget {
+  const url = URL.parse(override || localUrl);
+
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || /[?#]/u.test(url.href)) {
+    return null;
+  }
+
+  let base = url.href;
+
+  while (base.endsWith('/')) {
+    base = base.slice(0, -1);
+  }
+
+  return { base, tokenEnv: override ? 'RELEASE_TOKEN' : localTokenEnv };
+}
 
 /**
  * The CHANGELOG.md section of a version: everything under its `## <version>` heading up to the next `## ` heading,
@@ -53,4 +82,26 @@ export function assetName(packageName: string, version: string): string {
   const name = packageName.slice(packageName.lastIndexOf('/') + 1);
 
   return `${name}-${version}.zip`;
+}
+
+/**
+ * Prepares the same notes and asset name as `pnpm release` for the GitHub release.
+ *
+ * @param output Where to write the current version's CHANGELOG.md section.
+ *
+ * @returns The ZIP's release asset name.
+ */
+export async function writeReleaseNotes(output: string): Promise<string> {
+  const { name, version } = packageJson;
+
+  const changelog = await readFile(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
+  const notes = changelogSection(changelog, version);
+
+  if (!notes) {
+    throw new Error(`CHANGELOG.md has no section for ${version}.`);
+  }
+
+  await writeFile(output, `${notes}\n`);
+
+  return assetName(name, version);
 }

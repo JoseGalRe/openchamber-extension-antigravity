@@ -35,29 +35,9 @@ jobs:
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
 
-      - name: Check that the tag is the package's version
-        run: |
-          version="v$(node -p "require('./package.json').version")"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json ($version)" >&2
-            exit 1
-          fi
-
-      # setup-node's npmrc holds a placeholder token that fails anonymous reads, so the lookup leaves it out. Only a
-      # 404 means "not published"; any other failure stops the job instead of trying to publish.
       - id: published
-        name: Check whether npm already has this version
-        run: |
-          spec="$(node -p "const p = require('./package.json'); p.name + '@' + p.version")"
-          if found="$(npm view --userconfig=/dev/null "$spec" version 2>"$RUNNER_TEMP/npm-view.err")" && [ -n "$found" ]; then
-            echo "$spec is already on npm: nothing to publish"
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$found" ] && ! [ -s "$RUNNER_TEMP/npm-view.err" ] || grep -q "E404" "$RUNNER_TEMP/npm-view.err"; then
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          else
-            cat "$RUNNER_TEMP/npm-view.err" >&2
-            exit 1
-          fi
+        name: Verify the tag and check whether npm has this version
+        run: node scripts/ci/check-publish/check-publish.ts
 
       - run: pnpm install --frozen-lockfile
       # Checks, builds the service, the Bundled plugin and the ZIP, and tests them.
@@ -138,25 +118,8 @@ jobs:
       # but it cannot replace a published ZIP.
       - env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         name: Create or update the GitHub release
-        run: |
-          asset="$(node scripts/release-notes.ts notes.md)"
-          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo missing)"
-          if [ "$draft" = missing ]; then
-            gh release create "$TAG" "artifact/$asset" --draft --verify-tag --title "$TAG" --notes-file notes.md
-          else
-            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
-            if [ "$draft" = true ]; then
-              gh release upload "$TAG" "artifact/$asset" --clobber
-            elif ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qxF "$asset"; then
-              echo "::error::Published release $TAG is missing $asset and cannot be modified."
-              exit 1
-            fi
-          fi
-          if [ "$draft" != false ]; then
-            gh release edit "$TAG" --draft=false
-          fi
+        run: node scripts/ci/github-release/github-release.ts
 
     timeout-minutes: 10
 

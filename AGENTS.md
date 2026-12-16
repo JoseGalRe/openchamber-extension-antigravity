@@ -134,9 +134,10 @@ except the frames' shared `base.css` and `tsconfig.json`.
   child that keeps writing to the stdout it inherited) and `stubborn` (ignores `SIGTERM`) test the runner.
   `FAKE_AGY_LOG` records its arguments. Tests never run the real `agy`; a test that starts a process stops it by its
   PID.
-- `scripts/zip.ts`: copies the plugin into `dist/plugin/` and the icon, then writes the ZIP; `zip-lib.ts` holds its
-  pure parts and OpenChamber's install limits. `scripts/zip.test.ts` opens the ZIP `pnpm run zip` wrote and checks it as
-  OpenChamber's installer does; it is skipped without one.
+- `scripts/<domain>/<name>/`: keep each script with its `<name>.test.ts` and, when needed, `<name>.types.ts`.
+  `package/` builds and checks the installable ZIP, `release/` handles metadata, notes and publishing to `origin`,
+  and `ci/` runs the workflow steps. CI scripts run directly in Node without installed packages.
+  `scripts/package/zip/zip.test.ts` checks the ZIP as OpenChamber's installer does; it is skipped without one.
 - `assets/icon.svg`: the extension's icon, which OpenChamber draws on the Usage card: Antigravity's mark, the same
   path OpenChamber's own icon sprite uses for Antigravity (`app-antigravity`).
 
@@ -152,7 +153,7 @@ Fix what a rule reports instead of disabling it. cspell checks the spelling of c
 - `pnpm build`: `vp pack` bundles `src/index.ts` and every dependency (`@openchamber/sdk`, `zod`) into one minified ESM
   file, `dist/service/index.js`, which imports only Node built-ins. Its banner carries the licenses of what it bundles
   (`BUNDLED_LICENSES`).
-- `pnpm run zip`: the build, then `scripts/zip.ts`: `dist/openchamber-extension-antigravity-<version>.zip`.
+- `pnpm run zip`: the build, then `scripts/package/zip/zip.ts`: `dist/openchamber-extension-antigravity-<version>.zip`.
 - `pnpm ready`, the gate CI runs: `vp check --no-fmt`, `eslint:check`, `cspell:check`, the ZIP, then
   `vp test --coverage` (100% of statements, branches, functions and lines).
 - Scripts: `build`, `zip`, `test` / `test:coverage`, `lint:check` / `lint:fix` (Oxlint), `eslint:check` /

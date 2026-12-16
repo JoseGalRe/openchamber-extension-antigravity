@@ -4,9 +4,7 @@ concurrency:
 
 jobs:
   distribute:
-    if: >-
-      github.server_url == 'https://github.com' &&
-      (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    if: github.server_url == 'https://github.com' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
 
     permissions:
       contents: write
@@ -32,27 +30,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         name: Distribute the latest immutable release
-        run: |
-          set -euo pipefail
-          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
-          tag="$(jq -er 'select(.immutable and (.draft or .prerelease | not)) | .tag_name' <<< "$release")"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "$tag" ]]; then
-            echo "Skipping $GITHUB_REF_NAME: the latest release is $tag."
-            exit 0
-          fi
-          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')"
-          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$ref" --jq 'select(.verification.verified) | .object.sha')"
-          [[ -n "$commit" && "$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq .commit.verification.verified)" == true ]]
-          if [[ -f channel/package.json ]]; then
-            current="$(jq -er .version channel/package.json)"
-            printf '%s\n' "$current" "${tag#v}" | sort -V -C
-          fi
-          asset="openchamber-extension-antigravity-${tag#v}.zip"
-          digest="$(jq -er --arg name "$asset" '.assets[] | select(.name == $name) | .digest' <<< "$release")"
-          gh release download "$tag" --pattern "$asset" --output release.zip
-          [[ "sha256:$(sha256sum release.zip | cut -d ' ' -f 1)" == "$digest" ]]
-          node scripts/stable.ts "$tag"
+        run: node scripts/ci/stable/stable.ts
 
     timeout-minutes: 10
 

@@ -3,13 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assetName, changelogSection, repositoryOf } from './release-lib.ts';
+import { assetName, changelogSection, releaseTarget, repositoryOf } from '../metadata/metadata.ts';
 
-import type { GiteaRelease } from './release.types.ts';
+import type { Release } from './publish.types.ts';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-
-const DEFAULT_GITEA_URL = 'http://127.0.0.1:7531';
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
 const dryRun = process.argv.includes('--dry-run');
 
@@ -21,8 +19,14 @@ function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
 }
 
-function isRelease(value: unknown): value is GiteaRelease {
-  return value !== null && typeof value === 'object' && 'id' in value && 'html_url' in value && 'assets' in value;
+function isRelease(value: unknown): value is Release {
+  return value !== null && typeof value === 'object'
+    && 'id' in value && Number.isSafeInteger(value.id)
+    && 'html_url' in value && typeof value.html_url === 'string'
+    && 'assets' in value && Array.isArray(value.assets)
+    && value.assets.every((asset: unknown) => asset !== null && typeof asset === 'object'
+      && 'id' in asset && Number.isSafeInteger(asset.id)
+      && 'name' in asset && typeof asset.name === 'string');
 }
 
 const manifest: unknown = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
@@ -64,34 +68,10 @@ if (tagged !== null && tagged !== head) {
   fail(`${tag} already points at ${tagged.slice(0, 7)}, not HEAD; bump the version.`);
 }
 
-let base = process.env.GITEA_URL || DEFAULT_GITEA_URL;
-
-while (base.endsWith('/')) {
-  base = base.slice(0, -1);
-}
-
-const token = process.env.GITEA_TOKEN || (dryRun ? '' : fail('GITEA_TOKEN is not set.'));
-const api = `${base}/api/v1/repos/${repository.owner}/${repository.name}`;
-
-async function call(path: string, init: RequestInit = {}, missingIsAnswer = false): Promise<Response> {
-  const headers = new Headers(init.headers);
-
-  headers.set('Authorization', `token ${token}`);
-  headers.set('Accept', 'application/json');
-
-  const response = await fetch(`${api}${path}`, { ...init, headers });
-
-  if (!response.ok && (!missingIsAnswer || response.status !== 404)) {
-    fail(`${init.method ?? 'GET'} ${path} answered ${response.status}: ${await response.text()}`);
-  }
-
-  return response;
-}
-
-async function readRelease(response: Response): Promise<GiteaRelease> {
+async function readRelease(response: Response): Promise<Release> {
   const body: unknown = await response.json();
 
-  return isRelease(body) ? body : fail(`Gitea answered something that is not a release: ${JSON.stringify(body)}`);
+  return isRelease(body) ? body : fail('The release API returned an invalid release.');
 }
 
 function json(body: unknown): RequestInit {
@@ -106,8 +86,34 @@ function json(body: unknown): RequestInit {
 console.info(`release: ${repository.owner}/${repository.name} ${tag} from ${branch} (${head.slice(0, 7)})`);
 
 if (dryRun) {
-  console.info(`release: would push ${branch} and ${tag}, build, and publish ${asset} on ${base}:\n\n${notes}`);
+  console.info(`release: would push ${branch} and ${tag}, build, and publish ${asset}:\n\n${notes}`);
 } else {
+  const target = releaseTarget(
+    process.env.RELEASE_URL,
+    git('config', '--local', '--default', '', '--get', 'release.url'),
+    git('config', '--local', '--default', 'RELEASE_TOKEN', '--get', 'release.tokenEnv'),
+  ) ?? fail('Set RELEASE_URL or release.url to an HTTP(S) base URL without credentials, query or fragment.');
+
+  const { base, tokenEnv } = target;
+
+  const token = process.env[tokenEnv] || fail(`${tokenEnv} is not set.`);
+  const api = `${base}/api/v1/repos/${repository.owner}/${repository.name}`;
+
+  async function call(path: string, init: RequestInit = {}, missingIsAnswer = false): Promise<Response> {
+    const headers = new Headers(init.headers);
+
+    headers.set('Authorization', `token ${token}`);
+    headers.set('Accept', 'application/json');
+
+    const response = await fetch(`${api}${path}`, { ...init, headers, redirect: 'error' });
+
+    if (!response.ok && (!missingIsAnswer || response.status !== 404)) {
+      fail(`${init.method ?? 'GET'} ${path} answered ${response.status}`);
+    }
+
+    return response;
+  }
+
   git('push', 'origin', branch);
 
   if (tagged === null) {

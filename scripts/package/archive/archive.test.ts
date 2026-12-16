@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { buildZip, bundledPluginManifest, limitViolations, packageFiles, readPackage, ZIP_LIMITS } from './zip-lib.ts';
+import { buildZip, bundledPluginManifest, limitViolations, packageFiles, readPackage, ZIP_LIMITS } from './archive.ts';
 
 describe('limitViolations', () => {
   it('is empty for an archive inside every limit, at the limit included', () => {
@@ -56,7 +56,7 @@ describe('bundledPluginManifest', () => {
 
 describe('packageFiles and buildZip', () => {
   it('collects the build and README assets while skipping older ZIPs and unrelated docs', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'antigravity-zip-lib-'));
+    const root = await mkdtemp(join(tmpdir(), 'antigravity-archive-'));
 
     try {
       await mkdir(join(root, 'dist', 'service'), { recursive: true });

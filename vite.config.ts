@@ -165,7 +165,10 @@ export default defineConfig({
         'src/index.ts',
         '**/main.tsx',
       ],
-      include: ['src/**/*.{ts,tsx}', 'scripts/release-lib.ts', 'scripts/zip-lib.ts'],
+      include: [
+        'src/**/*.{ts,tsx}',
+        'scripts/**/*.ts',
+      ],
       thresholds: {
         branches: 100,
         functions: 100,
@@ -182,7 +185,11 @@ export default defineConfig({
         test: {
           environment: 'node',
           exclude: ['src/frames/**'],
-          include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+          include: [
+            'src/**/*.test.ts',
+            'scripts/**/*.test.ts',
+            'tests/**/*.test.ts',
+          ],
           name: 'node',
         },
       },
