@@ -76,8 +76,8 @@ With tool sharing enabled, enter **Custom instructions** first, then choose **Op
   instructions. Both require nonblank text and keep the Code Mode catalog.
 - **Off** omits both the guidance and the catalog. Tool sharing stays enabled.
 
-Start a new conversation to apply the change. Check **Diagnostics** for the bundled plugin version:
-the published 0.15.3 plugin predates these two settings and ignores them.
+Start a new conversation to apply the change. Custom instructions require plugin 0.16.0 or later.
+Check **Diagnostics** for the bundled plugin version.
 
 ## The panel
 
