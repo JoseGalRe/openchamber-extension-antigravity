@@ -25,15 +25,18 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
 ## Install
 
 1. Install the [Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) (`agy`) on the machine running
-   OpenChamber. We recommend 1.5.30 or later for saved ACP permissions and safer conversation maintenance.
-2. In OpenChamber 2.7.0 or later, open **Settings → Extensions** and add this Git URL for update notifications:
+   OpenChamber. We recommend 1.5.32 or later. See the
+   [Antigravity CLI changelog](https://raw.githubusercontent.com/google-antigravity/antigravity-cli/refs/heads/main/CHANGELOG.md).
+2. In OpenChamber 2.10.2 or later, open **Settings → Extensions** and add this Git URL for update notifications:
 
    ```text
    https://github.com/JoseGalRe/openchamber-extension-antigravity.git#stable
    ```
 
    `stable` contains the unpacked release ZIP. Choose **Check for updates** and **Update** to install a newer
-   version. The `main` branch contains the source and needs a build.
+   version. The `main` branch contains the source and needs a build. For changes to the host app, see the
+   [OpenChamber changelog](https://raw.githubusercontent.com/openchamber/openchamber/refs/heads/main/CHANGELOG.md).
+
 3. Allow the local service and **Add a plugin to OpenCode**.
 4. Open **Antigravity → Account** and choose **Sign in with Google**, or run `agy login` in a terminal on that machine.
    If `agy` is already signed in, it reuses that session.
@@ -51,17 +54,41 @@ be on the `PATH` OpenCode runs with; without it `agy` still answers, with no Ope
 
 If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode.json` or in
 `~/.config/opencode/plugins/`, OpenCode runs that copy and skips the extension's as a duplicate plugin id: keep one of
-the two. The extension's copy runs `agy` from OpenCode's `PATH` with the plugin's default options; to set any of them
-(`command`, `idleTimeout`, `excludeTools`, `models`…), list the npm package with options in your global config instead.
+the two. OpenChamber's plugin settings expose `models`, `tools`, `toolsPromptMode`, `toolsPromptText`, `autoCompact`,
+`idleTimeout`, `catalogLimit`, `sidebar` and `command`. The defaults keep Gemini only and find `agy` on OpenCode's
+`PATH`. For arrays (`args`, `excludeTools`), configure the npm package in OpenCode instead.
+`command` changes the provider executable only. The panel and quota reader use the CLI on the extension service host.
 
 To try [Context Mode and other editor tools](docs/terms.md#how-can-i-prefer-editor-tools), ask in an interactive
 Antigravity conversation: “Use Context Mode to index `docs/verified-facts.md` once, then search that source for
 the service timeout and the quota read. Quote only the relevant lines.” Check the tool calls in OpenChamber.
 
+### Custom instructions
+
+> [!WARNING]
+> You alone are responsible for your custom instructions and their consequences, including data loss, quota use,
+> violations of applicable terms and account restrictions. The plugin does not review their intent. Never include secrets.
+
+With tool sharing enabled, enter **Custom instructions** first, then choose **OpenCode tool guidance**:
+
+- **Default** uses the plugin's guidance and ignores the text field.
+- **Append** adds your text after the plugin's guidance. **Override** replaces only that guidance, not `agy`'s system
+  instructions. Both require nonblank text and keep the Code Mode catalog.
+- **Off** omits both the guidance and the catalog. Tool sharing stays enabled.
+
+Start a new conversation to apply the change. Custom instructions require plugin 0.16.0 or later.
+Check **Diagnostics** for the bundled plugin version.
+
 ## The panel
 
+The panel, Usage card and Work Status use OpenChamber's exact language tag, then its base language, then English.
+CLI output stays as reported. The panel requests native notifications for failed sign-ins and the results of
+maintenance and updates. They contain only the kind of action and its outcome. The inline result remains available
+if notifications are off.
+
 - **Account:** sign in or out, check quota and credits, and start or stop Remote Control. Before starting, you can
-  name the instance and limit it to the current OS login instead of starting at boot.
+  name the instance and limit it to the current OS login instead of starting at boot. Check **CLI host** before
+  changing state. **Daemon account** is the identity reported by Remote Control, which can differ from the CLI login.
 - **Tools:** manage MCP servers and `agy` plugins, and inspect the models `agy` lists for your account. **Check plugin**
   runs strict validation on an absolute directory, `plugin.json` or ZIP path on the CLI host. Warnings fail the
   check. This checks loader compatibility, not the safety of a plugin's code, and does not install it.
@@ -84,12 +111,18 @@ and refreshes them. **Sign out** runs `agy logout` on that machine, affecting ot
 **Settings → Usage** shows an **Antigravity** card with the Gemini models' **5h** and **weekly** windows, as
 **Gemini (5h)** and **Gemini (weekly)**: how much of each is used, and when it resets. When `agy` also reports the
 Claude and GPT models' quota, its **5h** and **weekly** windows join the same card as **Others (5h)** and
-**Others (weekly)**. A window nothing has used yet reads **0%**, with no reset time. Tick **Show in Work Status** and it joins the header's rate limits, Work Status, the
+**Others (weekly)**. A measured full window reads **0% used**. A missing share appears as **Unavailable** in the
+panel and is omitted from the card. A reported zero remaining means **100% used**. Tick **Show in Work Status**
+and it joins the header's rate limits, Work Status, the
 phone and the desktop tray.
+
+The separate **Antigravity** section in Work Status shows the account state and Gemini quota **remaining**.
+Its folded summary contains no account identity. Use **Refresh** to request a new reading.
 
 The service prefers `agy usage --json` when `agy --help` lists it. Otherwise it checks `/help` before running
 `agy --print /usage --output-format json`. The panel and card share a reading for up to one minute, including
-failures. A sign-in ending or a sign-out through the panel clears the service's saved reading. If `agy` returns
+failures. The card uses the language saved in OpenChamber on each read, even when the reading is cached.
+A sign-in ending or a sign-out through the panel clears the service's saved reading. If `agy` returns
 only informational groups with empty buckets, the card reports that there are no metered windows. It cannot
 calculate a percentage from a shared pool without a meter.
 
@@ -115,6 +148,10 @@ Google has not certified this extension.
 ## Development
 
 See [AGENTS.md](AGENTS.md). `pnpm ready` checks, builds, zips and tests.
+
+To add a language, copy `src/openchamber/i18n/locales/en.json` to a sibling file named for its language tag
+(for example, `fr.json` or `fr-CA.json`). Translate the values, keeping the keys and `{{name}}` placeholders.
+The next build includes the catalog automatically.
 
 ## License
 

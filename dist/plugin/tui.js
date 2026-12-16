@@ -48,7 +48,7 @@ function isGroup(value) {
 * @returns `true` when it has the groups and limits `formatUsage` reads.
 */
 function isUsageSnapshot(value) {
-	return typeof value === "object" && value !== null && "readAt" in value && typeof value.readAt === "number" && "groups" in value && Array.isArray(value.groups) && value.groups.every(isGroup);
+	return typeof value === "object" && value !== null && "readAt" in value && typeof value.readAt === "number" && "groups" in value && Array.isArray(value.groups) && value.groups.every(isGroup) && (!("session" in value) || typeof value.session === "object" && value.session !== null && "used" in value.session && typeof value.session.used === "number" && value.session.used >= 0 && Number.isSafeInteger(value.session.used) && "size" in value.session && typeof value.session.size === "number" && value.session.size > 0 && Number.isSafeInteger(value.session.size) && "total" in value.session && typeof value.session.total === "number" && value.session.total >= 0 && Number.isSafeInteger(value.session.total));
 }
 function isGeminiGroup(group) {
 	return group.buckets.some((bucket) => bucket.id.startsWith("gemini-"));
@@ -78,6 +78,18 @@ function usageRows(snapshot, now) {
 	const width = Math.max(...USAGE_WINDOWS.map((window) => window.length));
 	const rows = [];
 	let others = false;
+	if (snapshot.session) {
+		const { used, size, total } = snapshot.session;
+		rows.push({
+			category: "Session",
+			title: "Context",
+			description: `${used} / ${size} tokens`,
+			footer: `${total} total tokens`,
+			value: 0,
+			label: "Context",
+			detail: `${Math.round(100 * used / size)}% · ${total} total`
+		});
+	}
 	for (const group of groups) {
 		const buckets = USAGE_WINDOWS.flatMap((window) => group.buckets.find((bucket) => bucket.window === window) ?? []);
 		if (buckets.length === 0) continue;
@@ -160,9 +172,9 @@ function formatUsageError(error) {
 }
 
 /**
-* The JSON Schema of a `UsageSnapshot`.
+* Only a direct response can include session data. The event schema accepts account data alone.
 */
-const SNAPSHOT_SCHEMA = {
+const ACCOUNT_SCHEMA = {
 	type: "object",
 	properties: {
 		readAt: { type: "number" },
@@ -215,10 +227,44 @@ const USAGE_RPC = {
 	methods: { usage: {
 		input: {
 			type: "object",
-			properties: { refresh: { type: "boolean" } },
+			properties: {
+				refresh: { type: "boolean" },
+				sessionID: {
+					type: "string",
+					minLength: 1
+				}
+			},
 			additionalProperties: false
 		},
-		output: SNAPSHOT_SCHEMA,
+		output: {
+			...ACCOUNT_SCHEMA,
+			properties: {
+				...ACCOUNT_SCHEMA.properties,
+				session: {
+					type: "object",
+					properties: {
+						used: {
+							type: "integer",
+							minimum: 0
+						},
+						size: {
+							type: "integer",
+							minimum: 1
+						},
+						total: {
+							type: "integer",
+							minimum: 0
+						}
+					},
+					required: [
+						"used",
+						"size",
+						"total"
+					],
+					additionalProperties: false
+				}
+			}
+		},
 		errors: { unavailable: {
 			type: "object",
 			properties: { reason: { type: "string" } },
@@ -226,7 +272,7 @@ const USAGE_RPC = {
 			additionalProperties: false
 		} }
 	} },
-	events: { updated: { schema: SNAPSHOT_SCHEMA } }
+	events: { updated: { schema: ACCOUNT_SCHEMA } }
 };
 
 /**
@@ -307,9 +353,10 @@ function setup(context) {
 	async function runCallback() {
 		let message = "The quota came in an unknown shape.";
 		try {
-			const snapshot = await rpc.usage({}, { location });
+			const route = context.ui.router.current();
+			const snapshot = await rpc.usage(route.type === "session" ? { sessionID: route.sessionID } : {}, { location });
 			const options = isUsageSnapshot(snapshot) ? usageRows(snapshot, Date.now()) : [];
-			show(snapshot);
+			setRows(options.filter((row) => row.category !== "Session"));
 			if (options.length > 0) {
 				await context.ui.dialog.select({
 					title: TITLE,
