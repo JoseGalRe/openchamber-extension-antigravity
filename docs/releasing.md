@@ -2,12 +2,25 @@
 
 ## CI
 
-Pushes to `main` run nothing. A `v<version>` tag runs `.github/workflows/publish.yml`. Pull requests and manual
-runs use `.github/workflows/ci.yml` to run the same `pnpm ready` checks without publishing.
+GitHub pushes to `main`, pull requests and manual runs use `.github/workflows/ci.yml` to run `pnpm ready`.
+A `v<version>` tag runs `.github/workflows/publish.yml`. Only the tag workflow publishes releases.
 
 Node runs the workflow scripts directly, without an install. `scripts/ci/check-publish/check-publish.ts` checks
 the tag and looks up the exact package version anonymously. Only an HTTP 404 allows a new publish. A matching
 version skips that step; an unexpected response stops the job. The ZIP still comes from `pnpm ready` on reruns.
+
+### SonarQube Cloud
+
+`pnpm ready` runs the tests once and writes `coverage/lcov.info` alongside the local coverage reports.
+The GitHub CI workflow checks that the report exists and sends it to SonarQube Cloud with the source analysis.
+Fork pull requests, Dependabot runs and other Git hosts run checks without the scanner. Keep coverage exclusions
+in `sonar-project.properties` aligned with `vite.config.ts`. The scanner does not block releases on the Quality Gate.
+
+Before the first CI scan, set the GitHub Actions repository secret `SONAR_TOKEN` with permission to execute
+analysis and turn off **Automatic Analysis** under **Administration → Analysis Method** in the
+[SonarQube Cloud project](https://sonarcloud.io/project/overview?id=JoseGalRe_openchamber-extension-antigravity).
+Run **Actions → CI → Run workflow** on `main` to refresh the badges after setup. Check the scanner log for
+the LCOV import and unresolved file paths.
 
 ## Releases
 

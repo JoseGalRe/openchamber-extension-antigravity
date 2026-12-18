@@ -1,5 +1,4 @@
-# Runs the same gate a change needs locally (`pnpm ready`: vp check, the ZIP and every test), for a pull request or a manual run.
-# Pushes to main run nothing, and a release tag is checked by publish.yml. It publishes nothing.
+# Check changes and report coverage. Release tags use publish.yml.
 concurrency:
   cancel-in-progress: true
 
@@ -7,11 +6,13 @@ concurrency:
 
 jobs:
   ready:
+    if: github.event_name != 'push' || github.server_url == 'https://github.com'
     runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || 'linux' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
@@ -27,12 +28,26 @@ jobs:
 
       - run: pnpm ready
 
+      - name: Verify the coverage report
+        run: test -s coverage/lcov.info
+
+      - env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        if: >-
+          github.server_url == 'https://github.com' &&
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        name: Analyze code and coverage in SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+
     timeout-minutes: 20
 
 name: CI
 
 on:
   pull_request: {}
+  push:
+    branches: [main]
   workflow_dispatch: {}
 
 permissions:

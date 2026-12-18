@@ -176,7 +176,8 @@ Fix what a rule reports instead of disabling it. cspell checks the spelling of c
   `OPENCHAMBER_SERVICE_TOKEN` under `env -i PATH=/usr/bin:/bin HOME=$HOME` (OpenChamber hands a service only PATH, HOME,
   temp and locale), `POST /quota` a `usage.read` or `GET` a Panel route (`/account`, `/models`, …) with that bearer,
   and stop it by its PID. Try an action only as a dry run (`POST /conversations/clean` with `dryRun: true`).
-- CI runs per tag, never per commit: see `docs/releasing.md`.
+- GitHub CI checks `main`, pull requests and manual runs. Keep SonarQube coverage aligned with Vite+.
+  Only tags publish releases. See `docs/releasing.md` for scan conditions and setup.
 
 ## Code format
 

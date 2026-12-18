@@ -170,6 +170,7 @@ export default defineConfig({
         'src/**/*.{ts,tsx}',
         'scripts/**/*.ts',
       ],
+      reporter: ['text', 'html', 'clover', 'json', 'lcovonly'],
       thresholds: {
         branches: 100,
         functions: 100,

@@ -4,9 +4,14 @@
 [![npm](https://img.shields.io/npm/v/@josegalre/openchamber-extension-antigravity?label=npm)](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity)
 [![Monthly npm downloads](https://img.shields.io/npm/dm/@josegalre/openchamber-extension-antigravity?label=npm%20downloads)](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity)
 [![GitHub release downloads](https://img.shields.io/github/downloads/JoseGalRe/openchamber-extension-antigravity/total?label=release%20downloads)](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases)
-[![tests](https://img.shields.io/github/actions/workflow/status/JoseGalRe/openchamber-extension-antigravity/publish.yml?label=tests)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
-[![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/JoseGalRe/openchamber-extension-antigravity/ci.yml?branch=main&label=CI)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/JoseGalRe/openchamber-extension-antigravity)](LICENSE)
+
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-antigravity&metric=alert_status)](https://sonarcloud.io/project/overview?id=JoseGalRe_openchamber-extension-antigravity)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-antigravity&metric=coverage)](https://sonarcloud.io/component_measures?id=JoseGalRe_openchamber-extension-antigravity&metric=coverage)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-antigravity&metric=sqale_rating)](https://sonarcloud.io/component_measures?id=JoseGalRe_openchamber-extension-antigravity&metric=sqale_rating)
+[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-antigravity&metric=reliability_rating)](https://sonarcloud.io/component_measures?id=JoseGalRe_openchamber-extension-antigravity&metric=reliability_rating)
+[![Security](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-antigravity&metric=security_rating)](https://sonarcloud.io/component_measures?id=JoseGalRe_openchamber-extension-antigravity&metric=security_rating)
 
 Run the official Google Antigravity agent in OpenChamber, manage `agy` from the Antigravity panel, and see your
 quota in Usage and Work Status. The bundled
