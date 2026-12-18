@@ -1,7 +1,7 @@
 {
   "name": "@josegalre/openchamber-extension-antigravity",
   "type": "module",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Google Antigravity in OpenChamber: the opencode-plugin-antigravity-acp provider and a Usage card read from the agy CLI.",
   "author": "Jose Adolfo Galdamez <jose@galre.dev>",
   "license": "MIT",
@@ -21,7 +21,11 @@
     "openchamber-extension",
     "opencode"
   ],
+  "imports": {
+    "#root/*": "./*"
+  },
   "files": [
+    "dist/CHANGELOG.md",
     "dist/icon.svg",
     "dist/panel",
     "dist/plugin",
@@ -33,11 +37,11 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=26.13.1",
+    "node": ">=26.15.1",
     "pnpm": ">=12.16.1",
     "runtime": {
       "name": "node",
-      "version": "26.14.0",
+      "version": "26.15.1",
       "onFail": "download"
     }
   },
@@ -61,12 +65,12 @@
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
-    "@josegalre/opencode-plugin-antigravity-acp": "0.16.0",
-    "@openchamber/sdk": "2.10.2",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.16.1",
+    "@openchamber/sdk": "2.11.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@stylistic/eslint-plugin": "6.1.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@typescript-eslint/eslint-plugin": "8.74.0",
     "@vitest/coverage-v8": "5.1.2",
     "cspell": "10.7.0",
@@ -89,7 +93,7 @@
     "globals": "17.15.0",
     "happy-dom": "21.0.4",
     "solid-js": "2.0.5",
-    "vite-plus": "1.9.0",
+    "vite-plus": "1.11.0",
     "zod": "4.6.7"
   },
   "openchamber": {
