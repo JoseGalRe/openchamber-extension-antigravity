@@ -1,4 +1,4 @@
-import { createContext, createEffect, createSignal, onCleanup } from 'solid-js';
+import { createContext, createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 
 import type { SectionPreferences, SectionStorage } from './sections.types.ts';
 import type { Accessor, Context } from 'solid-js';
@@ -66,15 +66,20 @@ export function createSectionPreferences(storage: Accessor<SectionStorage | unde
   createEffect(storage, (available) => {
     device = available;
 
-    if (device) {
-      for (const id of requested) {
-        const choice = choices().get(id);
+    if (!device) {
+      return;
+    }
 
-        if (choice === undefined) {
-          void restore(device, id).catch(report);
-        } else {
-          void save(device, id, choice);
-        }
+    // Sync once when storage becomes available. Later toggles save their own section in set().
+    const current = untrack(choices);
+
+    for (const id of requested) {
+      const choice = current.get(id);
+
+      if (choice === undefined) {
+        void restore(device, id).catch(report);
+      } else {
+        void save(device, id, choice);
       }
     }
   });
