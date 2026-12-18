@@ -1,5 +1,19 @@
 # openchamber-antigravity
 
+## 0.13.0
+
+### Minor Changes
+
+- In **Services**, manage Remote Control and start, stop or restart the shared server on supported versions of
+  `agy`. A restart waits up to a minute for active turns to finish and never forces them to stop.
+- The panel now tells you when a newer version of `agy` is available. Choose **Review update** to see the details
+  in **Diagnostics**. Installation starts only after you confirm **Update agy**.
+- The panel remembers which sections you expand or collapse on each device when OpenChamber supports device storage.
+- **Work Status** shows the percentage of Gemini quota used, followed by sign-in status and shared server status
+  when available. Reset times use OpenChamber's language and the time zone of the machine running `agy`.
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.16.1. With `agy` 1.6.0 or later, OpenCode offers only
+  the thinking levels each model supports.
+
 ## 0.12.0
 
 ### Minor Changes
