@@ -1,9 +1,9 @@
 import { QUOTA_WINDOWS } from '../i18n/i18n.messages.ts';
 import { messageText, translate } from '../i18n/i18n.ts';
 
-import type { AccountSnapshot, ServicesSnapshot } from '../../agy/commands/commands.types.ts';
-import type { UsageGroup } from '../../agy/usage/usage.types.ts';
 import type { Translator } from '../i18n/i18n.types.ts';
+import type { AccountSnapshot, ServicesSnapshot } from 'agy/commands/commands.types.ts';
+import type { UsageGroup } from 'agy/usage/usage.types.ts';
 import type { GuestStatusRow, GuestStatusView } from '@openchamber/sdk';
 
 /**

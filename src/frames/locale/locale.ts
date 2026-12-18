@@ -1,12 +1,12 @@
 import { createContext, createSignal, onCleanup, untrack } from 'solid-js';
 
-import { messageText, translate } from '../../openchamber/i18n/i18n.ts';
+import { messageText, translate } from 'openchamber/i18n/i18n.ts';
 
 import { SIGNED_OUT_MESSAGES } from './locale.messages.ts';
 
-import type { AuthStatus } from '../../agy/commands/commands.types.ts';
-import type { Translator } from '../../openchamber/i18n/i18n.types.ts';
 import type { FrameLocale, LocaleHost } from './locale.types.ts';
+import type { AuthStatus } from 'agy/commands/commands.types.ts';
+import type { Translator } from 'openchamber/i18n/i18n.types.ts';
 import type { Context } from 'solid-js';
 
 const english: Translator = translate.bind(null, 'en');

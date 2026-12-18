@@ -1,9 +1,9 @@
 import * as z from 'zod/mini';
 
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
+
 import { firstNonEmptyLine } from '../cli/cli.ts';
 
-import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
 import type {
   ArgsRunner,
@@ -18,6 +18,7 @@ import type {
   UsageReaderOptions,
   UsageReading,
 } from './usage.types.ts';
+import type { Message } from 'openchamber/i18n/i18n.types.ts';
 
 /**
  * How long a reading, successful or not, answers later reads.

@@ -1,18 +1,26 @@
 import { createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch, untrack, useContext } from 'solid-js';
 
+import { createAntigravityApi, isHttpsUrl } from '../client/client.ts';
+import { Button } from '../components/button/button.tsx';
+import { IconButton } from '../components/icon-button/icon-button.tsx';
+import { RefreshIcon } from '../components/refresh-icon/refresh-icon.tsx';
+import { Tabs } from '../components/tabs/tabs.tsx';
+import { LinkHost } from '../components/text-links/text-links.tsx';
 import { COPIED, COPY_FAILED, OPEN_FAILED, OPEN_REFUSED } from '../locale/locale.messages.ts';
 import { createLocale, Locale } from '../locale/locale.ts';
 import { createSectionPreferences, Sections } from '../sections/sections.ts';
-import { createAntigravityApi, isHttpsUrl } from '../service-client/service-client.ts';
-import { LinkHost } from '../ui/links.tsx';
-import { Button, IconButton, RefreshIcon, Tabs } from '../ui/ui.tsx';
 
-import { AccountTab } from './tabs/account-tab.tsx';
-import { DiagnosticsTab } from './tabs/diagnostics-tab.tsx';
-import { MaintenanceTab } from './tabs/maintenance-tab.tsx';
-import { ServicesTab } from './tabs/services-tab.tsx';
-import { ToolsTab } from './tabs/tools-tab.tsx';
+import { AccountTab } from './tabs/account/account.tsx';
+import { DiagnosticsTab } from './tabs/diagnostics/diagnostics.tsx';
+import { MaintenanceTab } from './tabs/maintenance/maintenance.tsx';
+import { ServicesTab } from './tabs/services/services.tsx';
+import { ToolsTab } from './tabs/tools/tools.tsx';
 
+import type { PanelServices, ServiceResult } from '../client/client.types.ts';
+import type { ActionFeedback } from '../components/outcome/outcome.types.ts';
+import type { ResourceState } from '../components/resource-view/resource-view.types.ts';
+import type { PanelProps, PanelResourceKey, PanelTabId } from './panel.types.ts';
+import type { ConversationSort } from './tabs/maintenance/maintenance.types.ts';
 import type {
   AccountSnapshot,
   ConversationsPreview,
@@ -23,10 +31,7 @@ import type {
   PluginItem,
   RemoteControlStatus,
   UpdateSnapshot,
-} from '../../agy/commands/commands.types.ts';
-import type { PanelServices, ServiceResult } from '../service-client/service-client.types.ts';
-import type { ActionFeedback, ResourceState } from '../ui/ui.types.ts';
-import type { ConversationSort, PanelProps, PanelResourceKey, PanelTabId } from './panel.types.ts';
+} from 'agy/commands/commands.types.ts';
 import type { JSX } from '@solidjs/web';
 import type { Accessor, Setter } from 'solid-js';
 

@@ -10,23 +10,24 @@ import {
 } from '@openchamber/sdk';
 import * as z from 'zod/mini';
 
-import packageJson from '../../../package.json' with { type: 'json' };
-import { isValidLoginCode } from '../../agy/login-code/login-code.ts';
+import packageJson from '#root/package.json' with { type: 'json' };
+import { isValidLoginCode } from 'agy/login-code/login-code.ts';
+
 import { DAEMON_STATES } from '../i18n/i18n.messages.ts';
 import { localizedTextSchema, messageText, t, translate } from '../i18n/i18n.ts';
 import { createJobs } from '../jobs/jobs.ts';
 import { statusView } from '../status-view/status-view.ts';
 import { failedCard } from '../usage-card/usage-card.ts';
 
+import type { LocalizedText, Translator } from '../i18n/i18n.types.ts';
+import type { Jobs, JobsRunResult } from '../jobs/jobs.types.ts';
+import type { RouteAnswer, ServiceOptions } from './service.types.ts';
 import type {
   AgyClient,
   AuthStatus,
   CleanConversationsOptions,
   ConversationsPreviewResult,
-} from '../../agy/commands/commands.types.ts';
-import type { LocalizedText, Translator } from '../i18n/i18n.types.ts';
-import type { Jobs, JobsRunResult } from '../jobs/jobs.types.ts';
-import type { RouteAnswer, ServiceOptions } from './service.types.ts';
+} from 'agy/commands/commands.types.ts';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 /**

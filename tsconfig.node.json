@@ -6,6 +6,10 @@
     ],
     "module": "Preserve",
     "moduleResolution": "bundler",
+    "paths": {
+      "*": ["./src/*"],
+      "tests/*": ["./tests/*"]
+    },
     "moduleDetection": "force",
     "types": [
       "node",

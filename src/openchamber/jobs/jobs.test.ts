@@ -4,8 +4,8 @@ import { t } from '../i18n/i18n.ts';
 
 import { ACTION_REPLY_WAIT_MS, createJobs } from './jobs.ts';
 
-import type { CommandActionResult } from '../../agy/commands/commands.types.ts';
 import type { JobsRunResult } from './jobs.types.ts';
+import type { CommandActionResult } from 'agy/commands/commands.types.ts';
 
 const DONE: CommandActionResult = { message: 'done', ok: true };
 
@@ -100,6 +100,7 @@ describe('createJobs', () => {
     expect(jobs.get(jobId)).toEqual({ jobId, pending: true });
 
     slow.finish(DONE);
+
     await flush();
 
     expect(jobs.get(jobId)).toEqual(DONE);
@@ -149,7 +150,9 @@ describe('createJobs', () => {
 
     // Sixteen finish; one more runs and finishes: seventeen finished, so the oldest goes.
     slow.finish(DONE);
+
     await flush();
+
     await jobs.run('plugin:16', install, '16');
 
     expect(jobs.get(ids[0] ?? '')).toBeNull();

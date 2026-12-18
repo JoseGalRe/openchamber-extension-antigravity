@@ -1,5 +1,5 @@
-import type { ActionReply, CommandActionResult } from '../../agy/commands/commands.types.ts';
 import type { LocalizedText } from '../i18n/i18n.types.ts';
+import type { ActionReply, CommandActionResult } from 'agy/commands/commands.types.ts';
 
 /**
  * What a job store needs from the outside; every field has a default.

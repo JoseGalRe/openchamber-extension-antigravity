@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import spanish from '../../openchamber/i18n/locales/es.json' with { type: 'json' };
-import { formatResetTime } from '../service-client/service-client.ts';
+import spanish from 'openchamber/i18n/locales/es.json' with { type: 'json' };
+
+import { formatResetTime } from '../client/client.ts';
 import { deferred, flush, getByRole, mountView, queryAllByRole } from '../testing/testing.ts';
 
 import { StatusSection } from './status.tsx';
@@ -68,9 +69,11 @@ describe('StatusSection', () => {
     const view = mountView(() => <StatusSection host={host} />);
 
     await flush();
+
     expect(document.title).toBe('Antigravity Status');
 
     onLocale.mock.calls[0]?.[0]('es');
+
     await flush();
 
     expect(document.title).toBe(spanish.status.title);
@@ -127,6 +130,7 @@ describe('StatusSection', () => {
     observer?.callback();
     height = 152;
     observer?.callback();
+
     await flush();
 
     expect(host.setHeight).toHaveBeenCalledTimes(2);
@@ -134,6 +138,7 @@ describe('StatusSection', () => {
     expect(host.setHeight).toHaveBeenNthCalledWith(2, 152);
 
     view.dispose();
+
     expect(disconnects).toBe(1);
   });
 
@@ -143,6 +148,7 @@ describe('StatusSection', () => {
     const view = mountView(() => <StatusSection host={host} />);
 
     await flush();
+
     expect(view.root.textContent).toContain('Connected');
     expect(view.root.textContent).toContain('Gemini (5h)');
     expect(getByRole(view.root, 'progressbar', 'Gemini (5h)').getAttribute('aria-valuenow')).toBe('40');
@@ -160,10 +166,13 @@ describe('StatusSection', () => {
 
     vi.mocked(host.openSurface).mockRejectedValueOnce(new Error('no surface'));
     getByRole(view.root, 'button', 'Open Antigravity panel').click();
+
     await flush();
+
     expect(getByRole(view.root, 'alert', 'Error: OpenChamber could not open the Antigravity panel.')).toBeTruthy();
 
     getByRole(view.root, 'button', 'Refresh').click();
+
     await flush();
 
     expect(serviceRequest).toHaveBeenLastCalledWith({
@@ -216,6 +225,7 @@ describe('StatusSection', () => {
     expect(getByRole(view.root, 'status', single).getAttribute('title')).toBe(single);
 
     getByRole(view.root, 'button', 'Refresh').click();
+
     await flush();
 
     const both = `Low quota: Gemini (5h) 94% used · ${resets}; Gemini (weekly) 92% used · ${resets}`;
@@ -223,8 +233,11 @@ describe('StatusSection', () => {
     expect(getByRole(view.root, 'status', both).getAttribute('title')).toBe(both);
 
     getByRole(view.root, 'button', 'Refresh').click();
+
     await flush();
+
     expect(queryAllByRole(view.root, 'status')).toHaveLength(0);
+
     view.dispose();
   });
 
@@ -266,20 +279,28 @@ describe('StatusSection', () => {
     const view = mountView(() => <StatusSection host={makeHost(serviceRequest)} />);
 
     await flush();
+
     expect(getByRole(view.root, 'alert', 'Error: Offline')).toBeTruthy();
 
     getByRole(view.root, 'button', 'Refresh').click();
+
     await flush();
+
     expect(view.root.textContent).toContain('CLI missing');
     expect(view.root.textContent).toContain('Not signed in.');
 
     getByRole(view.root, 'button', 'Refresh').click();
+
     await flush();
+
     expect(view.root.textContent).toContain('Signed out');
 
     getByRole(view.root, 'button', 'Refresh').click();
+
     await flush();
+
     expect(view.root.textContent).toContain('No quota windows reported.');
+
     view.dispose();
   });
 
@@ -294,15 +315,19 @@ describe('StatusSection', () => {
     const view = mountView(() => <StatusSection host={makeHost(serviceRequest)} />);
 
     await flush();
+
     expect(getByRole(view.root, 'button', 'Refresh').getAttribute('aria-busy')).toBe('true');
 
     // The spinner disables Refresh, so the second read comes from showing the frame again.
     setHidden(false);
+
     await flush();
+
     expect(getByRole(view.root, 'progressbar', 'Gemini (5h)').getAttribute('aria-valuenow')).toBe('40');
     expect(getByRole(view.root, 'button', 'Refresh').getAttribute('aria-busy')).toBe('true');
 
     slow.resolve(account(0.9));
+
     await flush();
 
     expect(getByRole(view.root, 'progressbar', 'Gemini (5h)').getAttribute('aria-valuenow')).toBe('40');
@@ -318,6 +343,7 @@ describe('StatusSection', () => {
     const view = mountView(() => <StatusSection host={makeHost(serviceRequest)} />);
 
     await flush();
+
     expect(serviceRequest).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -328,6 +354,7 @@ describe('StatusSection', () => {
     expect(serviceRequest).toHaveBeenCalledTimes(2);
 
     setHidden(false);
+
     await flush();
 
     expect(serviceRequest).toHaveBeenCalledTimes(3);
@@ -335,6 +362,7 @@ describe('StatusSection', () => {
     expect(serviceRequest).toHaveBeenCalledTimes(4);
 
     view.dispose();
+
     await vi.advanceTimersByTimeAsync(180_000);
     setHidden(false);
     expect(serviceRequest).toHaveBeenCalledTimes(4);
@@ -349,12 +377,16 @@ describe('StatusSection', () => {
     const view = mountView(() => <StatusSection host={makeHost(serviceRequest)} />);
 
     await flush();
+
     await vi.advanceTimersByTimeAsync(120_000);
     expect(serviceRequest).toHaveBeenCalledTimes(1);
 
     view.dispose();
+
     pending.resolve(account());
+
     await flush();
+
     expect(view.root.textContent).toBe('');
   });
 });

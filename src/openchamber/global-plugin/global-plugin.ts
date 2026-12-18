@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { GlobalPluginCheck } from '../../agy/commands/commands.types.ts';
+import type { GlobalPluginCheck } from 'agy/commands/commands.types.ts';
 
 /**
  * The plugin's package name without its scope; a file or folder in the global plugins folder whose name starts with

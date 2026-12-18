@@ -122,7 +122,7 @@ Flat tonal layering with 1 px `--oc-border` hairlines and subtle `color-mix(in s
 
 ## Components
 
-- **SDK Kit (`src/frames/ui/ui.tsx`):** `Button`, `Badge`, `Banner`, `Tabs`, `TextField`, `SearchField`, `Select`, `Toggle` mounted via `@openchamber/sdk/ui`.
+- **SDK Kit (`src/frames/components/`):** `Button`, `Badge`, `Banner`, `Tabs`, `TextField`, `SearchField`, `Select`, `Toggle` mounted via `@openchamber/sdk/ui`.
 - **Layout Primitives:** `Section` (collapsible with `aria-expanded`; `wide` spans both columns), `Card`, `Meter` (`role="progressbar"`), `ConfirmRow` (`role="alert"`), `FieldRow`, `IconButton` (`aria-busy` spinner), `SkeletonLines`.
 - **Icons:** Drawn inline SVGs (`AntigravityMark` from `assets/icon.svg`, `RefreshIcon`, `ChevronIcon`).
 

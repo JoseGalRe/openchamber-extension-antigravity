@@ -61,6 +61,7 @@ const PACK_BASE = {
   root: 'src',
   sourcemap: false,
   target: 'node22' as const,
+  tsconfig: 'tsconfig.node.json',
 };
 
 /**
@@ -82,6 +83,7 @@ const FRAME_PACK = {
   platform: 'browser' as const,
   plugins: [solid()],
   target: 'es2022' as const,
+  tsconfig: 'src/frames/tsconfig.json',
 };
 
 export default defineConfig({
@@ -138,18 +140,21 @@ export default defineConfig({
     {
       ...FRAME_PACK,
       entry: {
-        main: 'src/frames/panel/main.tsx',
+        main: 'src/frames/panel/index.tsx',
       },
       outDir: 'dist/panel',
     },
     {
       ...FRAME_PACK,
       entry: {
-        main: 'src/frames/status/main.tsx',
+        main: 'src/frames/status/index.tsx',
       },
       outDir: 'dist/status',
     },
   ],
+  resolve: {
+    tsconfigPaths: true,
+  },
   staged: {
     '*.{ts,tsx,json,yml,yaml}': 'pnpm run eslint --fix',
   },
@@ -164,7 +169,8 @@ export default defineConfig({
         '**/*.types.ts',
         '**/*.json',
         'src/index.ts',
-        '**/main.tsx',
+        'src/frames/panel/index.tsx',
+        'src/frames/status/index.tsx',
       ],
       include: [
         'src/**/*.{ts,tsx}',

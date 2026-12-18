@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
 
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun, ChildPipe } from './cli.types.ts';
 import type { ChildProcess } from 'node:child_process';

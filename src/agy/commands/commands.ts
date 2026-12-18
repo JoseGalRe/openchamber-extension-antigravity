@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
+
 import { firstNonEmptyLine } from '../cli/cli.ts';
 import { createReleaseReader } from '../updates/updates.ts';
 import { parseSubcommands, runSlashCommand } from '../usage/usage.ts';

@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { t } from '../i18n/i18n.ts';
 
-import type { ActionReply, CommandActionResult } from '../../agy/commands/commands.types.ts';
 import type { Job, Jobs, JobsOptions, JobsRunResult } from './jobs.types.ts';
+import type { ActionReply, CommandActionResult } from 'agy/commands/commands.types.ts';
 
 /**
  * How long an action route waits for its action before it answers a pending job. OpenChamber's proxy cuts every

@@ -1,4 +1,4 @@
-import type { LocalizedText, Message, TranslationKey, Translator } from '../../openchamber/i18n/i18n.types.ts';
+import type { LocalizedText, Message, TranslationKey, Translator } from 'openchamber/i18n/i18n.types.ts';
 import type { HostClient } from '@openchamber/sdk';
 
 /**

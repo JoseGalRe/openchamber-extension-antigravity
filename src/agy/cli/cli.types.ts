@@ -1,4 +1,4 @@
-import type { Message } from '../../openchamber/i18n/i18n.types.ts';
+import type { Message } from 'openchamber/i18n/i18n.types.ts';
 import type { Readable } from 'node:stream';
 
 /**

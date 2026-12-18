@@ -1,14 +1,20 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 
+import { createAntigravityApi, formatQuotaMeters } from '../client/client.ts';
+import { AntigravityMark } from '../components/antigravity-mark/antigravity-mark.tsx';
+import { IconButton } from '../components/icon-button/icon-button.tsx';
+import { Meter } from '../components/meter/meter.tsx';
+import { OpenPanelIcon } from '../components/open-panel-icon/open-panel-icon.tsx';
+import { Outcome } from '../components/outcome/outcome.tsx';
+import { RefreshIcon } from '../components/refresh-icon/refresh-icon.tsx';
+import { SkeletonLines } from '../components/skeleton-lines/skeleton-lines.tsx';
 import { PANEL_FAILED } from '../locale/locale.messages.ts';
 import { createLocale, Locale, signedOutSummary } from '../locale/locale.ts';
-import { createAntigravityApi, formatQuotaMeters } from '../service-client/service-client.ts';
-import { AntigravityMark, IconButton, Meter, OpenPanelIcon, Outcome, RefreshIcon, SkeletonLines } from '../ui/ui.tsx';
 
-import type { AccountSnapshot } from '../../agy/commands/commands.types.ts';
-import type { QuotaMeterItem } from '../service-client/service-client.types.ts';
-import type { ActionFeedback } from '../ui/ui.types.ts';
+import type { QuotaMeterItem } from '../client/client.types.ts';
+import type { ActionFeedback } from '../components/outcome/outcome.types.ts';
 import type { StatusSectionProps, StatusTone } from './status.types.ts';
+import type { AccountSnapshot } from 'agy/commands/commands.types.ts';
 import type { JSX } from '@solidjs/web';
 
 /**
@@ -30,7 +36,7 @@ const PANEL_SURFACE = 'plugin:antigravity';
  * @returns Rendered Work Status summary.
  */
 export function StatusSection(props: StatusSectionProps): JSX.Element {
-  // The host is connected once in `main.tsx` and never replaced: the client is built from it once.
+  // The host is connected once in `index.tsx` and never replaced: the client is built from it once.
   const host = untrack(() => props.host);
 
   const locale = createLocale(host);

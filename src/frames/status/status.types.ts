@@ -1,4 +1,4 @@
-import type { FrameServiceHost } from '../service-client/service-client.types.ts';
+import type { FrameServiceHost } from '../client/client.types.ts';
 import type { HostClient } from '@openchamber/sdk';
 
 /**

@@ -1,6 +1,6 @@
-import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun } from '../cli/cli.types.ts';
 import type { HelpProbe, PrintRunner, UsageReader, UsageReading } from '../usage/usage.types.ts';
+import type { Message } from 'openchamber/i18n/i18n.types.ts';
 
 /**
  * CLI support and public status fields for the shared server.

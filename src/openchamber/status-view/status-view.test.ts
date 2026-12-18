@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { statusView } from './status-view.ts';
 
-import type { AccountSnapshot } from '../../agy/commands/commands.types.ts';
+import type { AccountSnapshot } from 'agy/commands/commands.types.ts';
 
 const ACCOUNT: AccountSnapshot = {
   auth: {

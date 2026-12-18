@@ -112,7 +112,9 @@ except the frames' shared `base.css` and `tsconfig.json`.
   run (`429 BUSY` past that). A 12-second reply wait; finished results kept ten minutes, at most 16 of them.
 - `src/openchamber/global-plugin/`: looks for a copy of the plugin the user installed in OpenCode's global config or
   plugins folder, which would shadow the bundled one.
-- `src/frames/panel/`: the Panel (Solid), with Account, Maintenance, Tools, Services and Diagnostics in `tabs/`.
+- `src/frames/panel/`: the Panel (Solid). Name folders and files by domain: `tabs/account/account.tsx`,
+  `tabs/services/sections/remote-control/remote-control.tsx`. Keep types and tests beside each component,
+  tests that combine sections in the tab, and cross-tab tests in `panel.test.tsx`.
   Keep the native host header outside the frame. See `DESIGN.md` for tabs, Refresh and the update notice.
 - `src/openchamber/status-view/`: native Work Status (`/status`), including its folded summary. A declared `source`
   takes precedence over the frame in `src/frames/status/`. Keep account identifiers and login URLs out of both.
@@ -121,10 +123,11 @@ except the frames' shared `base.css` and `tsconfig.json`.
   catalogs in the service and both frames. `pnpm test src/openchamber/i18n` checks every catalog.
   Keep `i18n.ts` generic. Put Antigravity labels shared by the service and frames in `i18n.messages.ts`.
   Send only static action outcomes through the host notification channel.
-- `src/frames/ui/`: the Solid wrappers over the SDK's controls and the icons both frames share.
+- `src/frames/components/<name>/`: one folder per shared component, with its tests and any local types.
+  `kit/` connects the SDK controls to Solid. Import SDK prop types directly when they need no extension.
 - `src/frames/sections/`: keep a stable `Section` id across language and label changes. Store one collapsed
   boolean per `sections.v1.<id>` in SDK device storage when advertised, otherwise keep choices in the panel.
-- `src/frames/service-client/`: the frames' typed client for the service routes, and the quota formatting they share.
+- `src/frames/client/`: the frames' typed client for the service routes, and the quota formatting they share.
 - `src/frames/testing/`: the frames' test helpers (role and label queries, typing that waits for Solid's flush,
   deferred answers, mounting a view); only tests import it.
 - `tests/fixtures/fake-agy.ts`: a stand-in for `agy`, run through a `#!/bin/sh` `agy` the tests write in a temporary
@@ -185,7 +188,10 @@ The plugin's AGENTS.md (_Code format_) is the reference; in short:
 
 - Every type lives in the module's `*.types.ts`, private ones too, with a JSDoc block on the type and on every
   property. A function-typed property documents its parameters, result and an `@example`.
-- Value imports first, then `import type` (local before external); relative imports carry their `.ts` extension.
+- Value imports first, then `import type` (local before external). Keep `.ts` and `.tsx` extensions. Use `./` or
+  `../` for nearby modules and `agy/`, `frames/`, `openchamber/` or `tests/` for longer paths. Vite and the pack
+  builds read these aliases from `tsconfig.node.json`. Use `#root/` from `package.json` for files at the project
+  root and for longer paths in scripts that Node runs directly.
 - Functions and closures only, no classes. `isolatedDeclarations` is on: every export carries an explicit type.
 - No function that only forwards: pass the function itself (`listModels: modelsCache.get`) or call it where it is
   needed. A callback of one expression used once is an inline arrow (`setTimeout(() => child.kill('SIGKILL'), …)`,
@@ -201,9 +207,10 @@ The plugin's AGENTS.md (_Code format_) is the reference; in short:
 
 The Panel and the Work Status section are Solid 2 (`solid-js` and `@solidjs/web`), each built as one classic IIFE
 bundle that OpenChamber loads in a sandboxed iframe. They talk only to this extension's service, through
-`src/frames/service-client/`.
+`src/frames/client/`.
 
-- The host comes from `connectHost()` once, in `main.tsx`. A frame types it as a `Pick<HostClient, …>` of what it
+- The host comes from `connectHost()` once, in each frame's `index.tsx`. The build emits `main.js` for both frames.
+  A frame types the host as a `Pick<HostClient, …>` of what it
   calls, and its tests build their host from that same type, so a method the SDK does not have fails the type check.
 - Reactive reads stay in a tracked scope (JSX, `createMemo`, an effect's compute, an event handler). A prop read once
   on purpose, such as the host, is read with `untrack(() => props.host)`. Flow callbacks (`<Show>`, `<For>`) read
@@ -211,7 +218,7 @@ bundle that OpenChamber loads in a sandboxed iframe. They talk only to this exte
 - Every resource the service reads has its own `ResourceState` and its own error, and a newer answer always wins:
   each read carries a sequence number and an older answer is dropped. Nothing is written after the frame unmounts.
 - JSX event handlers are inline arrows. The SDK kit (`@openchamber/sdk/ui`) is wrapped as Solid components in
-  `src/frames/ui/`; use those, and add a wrapper there before using a new kit control.
+  `src/frames/components/`; use those, and add a wrapper there before using a new kit control.
 - An action that changes the session or deletes something (sign out, clean, remove, uninstall, update) asks first in
   an inline `ConfirmRow`, never a modal. Its result is an `Outcome`: `role="status"` with `Done:`, or `role="alert"`
   with `Error:`, so success and failure are not told apart by color alone. Every control has an accessible name;

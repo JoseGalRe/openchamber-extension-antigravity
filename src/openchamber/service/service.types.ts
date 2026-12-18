@@ -1,5 +1,5 @@
-import type { AgyClient } from '../../agy/commands/commands.types.ts';
 import type { Jobs } from '../jobs/jobs.types.ts';
+import type { AgyClient } from 'agy/commands/commands.types.ts';
 import type { QuotaProviderUsageData } from '@openchamber/sdk';
 
 /**

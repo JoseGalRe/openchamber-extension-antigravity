@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
+
 import { findAgy, runAgy, runAgyArgs, startAgyLogin } from '../cli/cli.ts';
 import { createHelpProbe, createUsageReader } from '../usage/usage.ts';
 
@@ -26,7 +27,7 @@ import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun } from '../cli/cl
 import type { UsageReading, UsageReadingOk } from '../usage/usage.types.ts';
 import type { AgyClientOptions, GlobalPluginCheck } from './commands.types.ts';
 
-const FAKE_AGY = fileURLToPath(new URL('../../../tests/fixtures/fake-agy.ts', import.meta.url));
+const FAKE_AGY = fileURLToPath(import.meta.resolve('#root/tests/fixtures/fake-agy.ts'));
 
 const BINARY: AgyBinary = { identity: '/usr/local/bin/agy:100:1', path: '/usr/local/bin/agy' };
 
@@ -674,6 +675,7 @@ describe('createAgyClient', () => {
     expect(second.cancel).toHaveBeenCalledTimes(1);
 
     second.finish({ message: 'killed', state: 'failed' });
+
     await flush();
 
     await expect(client.getAccount(true)).resolves.toMatchObject({ login: { state: 'awaiting-code' } });
@@ -1156,9 +1158,13 @@ describe('createAgyClient', () => {
     // Past TTL: the stale value answers and a refresh runs in the background; a failed one keeps the stale value.
     clock += 10 * 60_000;
     await expect(client.listModels()).resolves.toEqual([{ id: 'gemini-1', name: 'Gemini 1' }]);
+
     await flush();
+
     await expect(client.listModels()).resolves.toEqual([{ id: 'gemini-1', name: 'Gemini 1' }]);
+
     await flush();
+
     await expect(client.listModels()).resolves.toEqual([{ id: 'gemini-2', name: 'Gemini 2' }]);
     expect(runArgs).toHaveBeenCalledTimes(3);
 
@@ -1187,7 +1193,9 @@ describe('createAgyClient', () => {
     clock += 10 * 60_000;
 
     await expect(client.getDiagnostics()).resolves.toMatchObject({ agyVersion: '1.5.29' });
+
     await flush();
+
     await expect(client.getDiagnostics()).resolves.toMatchObject({ agyVersion: '1.5.29' });
     await expect(client.getDiagnostics(true)).rejects.toThrow('EACCES');
   });
@@ -1211,11 +1219,13 @@ describe('createAgyClient', () => {
     const before = client.listMcpServers();
 
     await flush();
+
     await client.toggleMcpServer('fs', true);
 
     const after = client.listMcpServers();
 
     await flush();
+
     expect(lists).toHaveLength(2);
 
     lists[0]?.(exited('fs  stdio  disabled\n'));
@@ -1308,7 +1318,9 @@ describe('createAgyClient', () => {
     isSignedIn = true;
 
     login.finish({ state: 'succeeded' });
+
     await flush();
+
     await expect(client.getAccount()).resolves.toMatchObject({ usage: OK_USAGE });
     await expect(client.getRemoteControl()).resolves.toMatchObject({ active: true });
 
@@ -1332,6 +1344,7 @@ describe('createAgyClient', () => {
 
     client.cancelLogin();
     login.finish({ message: 'Sign-in cancelled.', state: 'failed' });
+
     await flush();
 
     await client.getAccount();

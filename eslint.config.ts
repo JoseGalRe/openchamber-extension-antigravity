@@ -1,3 +1,7 @@
+/// <reference types="node" />
+
+import { join } from 'node:path';
+
 import { antfu } from '@josegalre/code-standards-eslint/antfu';
 import { eslintConfig } from '@josegalre/code-standards-eslint/core';
 import { custom } from '@josegalre/code-standards-eslint/custom';
@@ -44,9 +48,50 @@ export default eslintConfig(
     ...solid,
   },
   {
+    files: ['**/*.ts'],
+    name: 'openchamber-extension-antigravity-node-imports',
+    rules: {
+      'n/no-missing-import': ['error', {
+        ignoreTypeImport: true,
+        resolverConfig: {
+          /**
+           * Let the resolver read paths at their source. The plugin otherwise resolves inherited paths
+           * relative to src/frames/tsconfig.json.
+           */
+          alias: {},
+          tsconfig: join(import.meta.dirname, './tsconfig.node.json'),
+        },
+      }],
+    },
+  },
+  {
     files: ['**/*.ts', '**/*.tsx'],
     name: 'openchamber-extension-antigravity-rules',
     rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['../../*'],
+          message: 'Use a domain alias or #root/ for imports beyond the parent directory.',
+        }],
+      }],
+      'perfectionist/sort-imports': ['error', {
+        groups: [
+          'value-builtin',
+          'value-external',
+          'value-internal',
+          'value-parent',
+          'value-sibling',
+          'value-index',
+          ['type-internal', 'type-parent', 'type-sibling', 'type-index'],
+          { newlinesBetween: 0 },
+          ['type-builtin', 'type-external'],
+        ],
+        tsconfig: {
+          filename: './tsconfig.node.json',
+          rootDir: import.meta.dirname,
+        },
+        type: 'natural',
+      }],
       'unicorn/import-style': ['error', {
         styles: {
           path: {

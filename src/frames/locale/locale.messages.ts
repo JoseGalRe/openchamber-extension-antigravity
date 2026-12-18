@@ -1,10 +1,10 @@
-import { LOGIN_CODE_MAX } from '../../agy/login-code/login-code.ts';
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { LOGIN_CODE_MAX } from 'agy/login-code/login-code.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
 
-import type { LocalizedText } from '../../openchamber/i18n/i18n.types.ts';
-import type { ServiceFailure } from '../service-client/service-client.types.ts';
-import type { ActionFeedback } from '../ui/ui.types.ts';
+import type { ServiceFailure } from '../client/client.types.ts';
+import type { ActionFeedback } from '../components/outcome/outcome.types.ts';
 import type { NotificationTitle } from './locale.types.ts';
+import type { LocalizedText } from 'openchamber/i18n/i18n.types.ts';
 
 export const OPEN_REFUSED: ActionFeedback = { ok: false, text: t('links.https-only') };
 export const OPEN_FAILED: ActionFeedback = { ok: false, text: t('links.open-failed') };

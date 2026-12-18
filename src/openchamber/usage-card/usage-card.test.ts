@@ -5,7 +5,7 @@ import spanish from '../i18n/locales/es.json' with { type: 'json' };
 
 import { failedCard, usageCard } from './usage-card.ts';
 
-import type { UsageGroup } from '../../agy/usage/usage.types.ts';
+import type { UsageGroup } from 'agy/usage/usage.types.ts';
 
 const GEMINI: UsageGroup = {
   buckets: [

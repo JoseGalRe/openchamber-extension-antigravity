@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
+
 import { findAgy, runAgy, runAgyArgs } from '../cli/cli.ts';
 
 import {
@@ -20,7 +21,7 @@ import {
 
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
 
-const FAKE_AGY = fileURLToPath(new URL('../../../tests/fixtures/fake-agy.ts', import.meta.url));
+const FAKE_AGY = fileURLToPath(import.meta.resolve('#root/tests/fixtures/fake-agy.ts'));
 
 const BINARY: AgyBinary = {
   identity: '/fake/agy:1:1',

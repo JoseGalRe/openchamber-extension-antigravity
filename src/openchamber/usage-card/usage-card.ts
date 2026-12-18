@@ -3,8 +3,8 @@ import { QUOTA_PROVIDER_ERROR_MESSAGE_MAX, QUOTA_PROVIDER_NAME_MAX, QUOTA_PROVID
 import { QUOTA_WINDOWS } from '../i18n/i18n.messages.ts';
 import { messageText, translate } from '../i18n/i18n.ts';
 
-import type { UsageBucket, UsageGroup, UsageReading } from '../../agy/usage/usage.types.ts';
 import type { Translator } from '../i18n/i18n.types.ts';
+import type { UsageBucket, UsageGroup, UsageReading } from 'agy/usage/usage.types.ts';
 import type { QuotaProviderUsageData, QuotaProviderWindow } from '@openchamber/sdk';
 
 function toWindow(bucket: UsageBucket, remaining: number, seconds: number): QuotaProviderWindow {

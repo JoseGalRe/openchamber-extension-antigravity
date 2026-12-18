@@ -1,7 +1,8 @@
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { t } from '../../openchamber/i18n/i18n.ts';
+import { t } from 'openchamber/i18n/i18n.ts';
+
 import {
   chooseOption,
   deferred,
@@ -208,6 +209,7 @@ describe('Panel', () => {
     await flush();
 
     expect(getByRole(view.root, 'button', 'Sesión').getAttribute('aria-expanded')).toBe('false');
+
     view.dispose();
 
     const next = mountView(() => <Panel host={host} storage={storage} />);
@@ -320,27 +322,33 @@ describe('Panel', () => {
     const { dispose, root } = mount(host);
 
     await flush();
+
     getByRole(root, 'tab', 'Tools').click();
 
     await flush();
+
     expect(queryAllByRole(root, 'button', 'http://localhost:9999')).toHaveLength(0);
     getByRole(root, 'button', 'https://mcp.example/api').click();
 
     await flush();
+
     expect(host.openUrl).toHaveBeenCalledExactlyOnceWith('https://mcp.example/api');
     getByRole(root, 'button', 'Plugins').click();
 
     await flush();
+
     vi.mocked(host.openUrl).mockRejectedValueOnce(new Error('blocked'));
     getByRole(root, 'button', 'https://docs.example/help').click();
 
     await flush();
+
     expect(root.textContent).toContain('OpenChamber could not open the link.');
 
     const opening = Promise.withResolvers<void>();
 
     vi.mocked(host.openUrl).mockReturnValueOnce(opening.promise);
     getByRole(root, 'button', 'https://docs.example/help').click();
+
     dispose();
 
     opening.reject(new Error('closed'));
@@ -380,6 +388,7 @@ describe('Panel', () => {
 
     await vi.advanceTimersByTimeAsync(300_000);
     expect(serviceRequest).toHaveBeenCalledTimes(count + 1);
+
     dispose();
 
     await vi.advanceTimersByTimeAsync(300_000);
@@ -411,6 +420,7 @@ describe('Panel', () => {
 
     expect(root.textContent).toContain('Could not verify the latest release on GitHub.');
     expect(root.textContent).toContain('Not supported by this CLI');
+
     dispose();
   });
 
@@ -503,9 +513,11 @@ describe('Panel', () => {
 
     async function confirmServer(action: string): Promise<void> {
       getByRole(root, 'button', action).click();
+
       await flush();
 
       getByRole(getByRole(root, 'alert'), 'button', action).click();
+
       await flush();
     }
 
@@ -519,6 +531,7 @@ describe('Panel', () => {
     const calls = serviceRequest.mock.calls.length;
 
     dispose();
+
     pending.resolve(ok({ message: 'Stopped.', ok: true }));
 
     await flush();
@@ -569,6 +582,7 @@ describe('Panel', () => {
     expect(notify).toHaveBeenCalledExactlyOnceWith({ title: 'Antigravity: Sign-in failed' });
 
     first.dispose();
+
     second.dispose();
   });
 
@@ -603,11 +617,13 @@ describe('Panel', () => {
     getByRole(root, 'tab', 'Services').click();
 
     await flush();
+
     expect(root.textContent).toContain('Could not read the daemon status: ENOENT');
 
     const calls = serviceRequest.mock.calls.length;
 
     onLocale.mock.calls[0]?.[0]('es');
+
     await flush();
 
     expect(root.textContent).toContain('No se pudo consultar el estado del servicio: ENOENT');
@@ -666,6 +682,7 @@ describe('Panel', () => {
     const language = onLocale.mock.calls[0]?.[0];
 
     language?.('es');
+
     await flush();
 
     expect(root.textContent).toContain('El servicio local devolvió una respuesta inesperada.');
@@ -675,6 +692,7 @@ describe('Panel', () => {
     await flush();
 
     getByRole(root, 'button', 'Iniciar sesión con Google').click();
+
     await flush();
 
     expect(getByRole(root, 'alert', 'Error: common.refresh')).toBeTruthy();
@@ -743,6 +761,7 @@ describe('Panel', () => {
     getByRole(root, 'button', 'Plugins').click();
 
     await flush();
+
     await typeInto(getByLabelText(root, 'Plugin to install'), 'draft');
 
     const language = onLocale.mock.calls[0]?.[0];
@@ -757,6 +776,7 @@ describe('Panel', () => {
     expect(getByRole(root, 'button', 'Instalar')).toBeTruthy();
 
     language?.('en');
+
     await flush();
 
     getByRole(root, 'tab', 'Diagnostics').click();
@@ -775,6 +795,7 @@ describe('Panel', () => {
     expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
 
     dispose();
+
     expect(stop).toHaveBeenCalledOnce();
   });
 
@@ -818,16 +839,19 @@ describe('Panel', () => {
     expect(getByRole(root, 'button', 'Sign in with Google')).toBeTruthy();
 
     getByRole(root, 'button', 'Sign in with Google').click();
+
     await flush();
 
     expect(root.textContent).toContain('https://accounts.google.com/auth');
     getByRole(root, 'button', 'https://accounts.google.com/auth').click();
 
     await flush();
+
     expect(host.openUrl).toHaveBeenCalledExactlyOnceWith('https://accounts.google.com/auth');
 
     getByRole(root, 'button', 'Open sign-in URL').click();
     getByRole(root, 'button', 'Copy URL').click();
+
     await flush();
 
     expect(host.openUrl).toHaveBeenCalledWith('https://accounts.google.com/auth');
@@ -835,6 +859,7 @@ describe('Panel', () => {
     expect(getByRole(root, 'status', 'Done: Sign-in URL copied.')).toBeTruthy();
 
     getByRole(root, 'button', 'Complete sign-in').click();
+
     await flush();
 
     expect(getByRole(root, 'alert', 'Error: Paste the authorization code from Google first.')).toBeTruthy();
@@ -895,12 +920,15 @@ describe('Panel', () => {
     getByRole(confirm, 'button', 'Cancel').click();
 
     await flush();
+
     expect(queryAllByRole(root, 'alert')).toHaveLength(0);
 
     getByRole(root, 'button', 'Sign out').click();
+
     await flush();
 
     getByRole(getByRole(root, 'alert'), 'button', 'Sign out').click();
+
     await flush();
 
     expect(getByRole(root, 'status', 'Done: Signed out.')).toBeTruthy();
@@ -933,16 +961,21 @@ describe('Panel', () => {
     const { dispose, root } = mount(makeHost(serviceRequest));
 
     await flush();
+
     getByRole(root, 'button', 'Sign in with Google').click();
+
     await flush();
 
     // A refresh now brings a snapshot that carries the login too.
     getByRole(root, 'button', 'Refresh').click();
+
     await flush();
+
     expect(getByLabelText(root, 'Authorization code')).toBeTruthy();
 
     await typeInto(getByLabelText(root, 'Authorization code'), 'half-typed');
     getByRole(root, 'button', 'Cancel sign-in').click();
+
     await flush();
 
     expect(queryAllByRole(root, 'textbox', 'Authorization code')).toHaveLength(0);
@@ -950,9 +983,11 @@ describe('Panel', () => {
 
     // Cancel again while the refresh after it fails: the old snapshot's login stays hidden.
     getByRole(root, 'button', 'Sign in with Google').click();
+
     await flush();
 
     getByRole(root, 'button', 'Refresh').click();
+
     await flush();
 
     isAccountDown = true;
@@ -968,6 +1003,7 @@ describe('Panel', () => {
     login = { state: 'awaiting-code', url: 'https://accounts.google.com/other' };
 
     getByRole(root, 'button', 'Refresh').click();
+
     await flush();
 
     expect(root.textContent).toContain('https://accounts.google.com/other');
@@ -991,6 +1027,7 @@ describe('Panel', () => {
     const { dispose, root } = mount(host);
 
     await flush();
+
     getByRole(root, 'button', 'Open sign-in URL').click();
 
     await flush();
@@ -1014,6 +1051,7 @@ describe('Panel', () => {
     expect(getByRole(root, 'alert', 'Error: Solo se admiten enlaces https.')).toBeTruthy();
 
     other.dispose();
+
     language?.('en');
 
     await flush();
@@ -1029,6 +1067,7 @@ describe('Panel', () => {
     getByRole(root, 'button', 'Refresh').click();
 
     await flush();
+
     getByRole(root, 'button', 'Open sign-in URL').click();
 
     await flush();
@@ -1090,12 +1129,17 @@ describe('Panel', () => {
     expect(root.textContent).not.toContain('journalctl');
 
     getByRole(root, 'button', 'Open in Antigravity').click();
+
     await flush();
+
     expect(host.openUrl).toHaveBeenCalledWith('https://antigravity.google.com');
 
     getByRole(root, 'button', 'Stop daemon').click();
+
     await flush();
+
     getByRole(getByRole(root, 'alert'), 'button', 'Stop daemon').click();
+
     await flush();
 
     expect(serviceRequest).toHaveBeenCalledWith({
@@ -1114,7 +1158,9 @@ describe('Panel', () => {
     expect(serviceRequest.mock.calls.filter(([request]) => request.path.startsWith('/account'))).toHaveLength(1);
 
     getByRole(root, 'tab', 'Maintenance').click();
+
     await flush();
+
     expect(root.textContent).not.toContain('Remote Control');
 
     dispose();
@@ -1196,18 +1242,22 @@ describe('Panel', () => {
     const { dispose, root } = mount(makeHost(serviceRequest));
 
     await flush();
+
     getByRole(root, 'tab', 'Diagnostics').click();
 
     await flush();
+
     expect(getByRole(root, 'button', 'Refresh').getAttribute('aria-busy')).toBe('true');
 
     diagnostics.resolve(refused('Diagnostics down'));
+
     await flush();
 
     expect(root.textContent).toContain('Diagnostics down');
     expect(getByRole(root, 'button', 'Refresh').getAttribute('aria-busy')).toBe('true');
 
     account.resolve(ok(accountBody(true)));
+
     await flush();
 
     expect(getByRole(root, 'button', 'Refresh').hasAttribute('aria-busy')).toBe(false);
@@ -1226,11 +1276,13 @@ describe('Panel', () => {
     const { dispose, root } = mount({ ...makeHost(serviceRequest), notify });
 
     await flush();
+
     getByRole(root, 'tab', 'Maintenance').click();
 
     await flush();
 
     getByRole(root, 'button', 'Compact Large Thread').click();
+
     await flush();
 
     expect(notify).toHaveBeenCalledExactlyOnceWith({ title: 'Antigravity: Maintenance completed' });
@@ -1243,6 +1295,7 @@ describe('Panel', () => {
     });
 
     getByRole(root, 'button', 'Delete Large Thread').click();
+
     await flush();
 
     // The question sits in the conversation's own row.
@@ -1269,20 +1322,28 @@ describe('Panel', () => {
     expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations?sort=age&limit=0', query: DEFERRED });
 
     getByRole(root, 'tab', 'Tools').click();
+
     await flush();
 
     getByRole(root, 'button', 'Plugins').click();
     getByRole(root, 'button', 'Available Models').click();
+
     await flush();
+
     expect(root.textContent).toContain('Gemini 4 Neon');
     expect(getByRole(root, 'switch', 'fs').getAttribute('aria-checked')).toBe('true');
 
     getByRole(root, 'button', 'MCP Servers').click();
+
     await flush();
+
     expect(queryAllByRole(root, 'button', 'Add server')).toHaveLength(0);
     getByRole(root, 'button', 'MCP Servers').click();
+
     await flush();
+
     getByRole(root, 'button', 'Add server').click();
+
     await flush();
 
     await typeInto(getByLabelText(root, 'Server name'), 'github');
@@ -1290,6 +1351,7 @@ describe('Panel', () => {
     await typeInto(getByLabelText(root, 'Arguments (optional)'), ' -y  server-github ');
 
     getByRole(root, 'button', 'Save server').click();
+
     await flush();
 
     expect(serviceRequest).toHaveBeenCalledWith({
@@ -1302,36 +1364,44 @@ describe('Panel', () => {
     expect(queryAllByRole(root, 'textbox', 'Server name')).toHaveLength(0);
 
     getByRole(root, 'button', 'Remove fs').click();
+
     await flush();
 
     getByRole(getByRole(root, 'alert'), 'button', 'Remove').click();
+
     await flush();
 
     await typeInto(getByLabelText(root, 'Plugin to install'), 'new-plugin');
     getByRole(root, 'button', 'Install').click();
 
     await flush();
+
     expect(getByLabelText(root, 'Plugin to install').value).toBe('');
     getByRole(root, 'button', 'Import from Claude').click();
 
     await flush();
+
     getByRole(root, 'button', 'Import from Gemini').click();
 
     await flush();
+
     getByRole(root, 'button', 'Uninstall demo').click();
 
     await flush();
+
     getByRole(getByRole(root, 'alert'), 'button', 'Uninstall').click();
 
     await flush();
 
     await typeInto(getByLabelText(root, 'Filter models', 'searchbox'), 'claude');
+
     await flush();
 
     expect(root.textContent).toContain('Claude Opus');
     expect(root.textContent).not.toContain('Gemini 4 Neon');
 
     getByRole(root, 'tab', 'Diagnostics').click();
+
     await flush();
 
     expect(root.textContent).toContain('1.5.29');
@@ -1339,17 +1409,20 @@ describe('Panel', () => {
     expect(root.textContent).toContain('Improved speed');
 
     getByRole(root, 'button', 'Update agy').click();
+
     await flush();
 
     expect(serviceRequest).not.toHaveBeenCalledWith(expect.objectContaining({ path: '/update' }));
     expect(root.textContent).toContain('Run agy update?');
     getByRole(root, 'button', 'Update').click();
+
     await flush();
 
     expect(serviceRequest).toHaveBeenCalledWith({ body: '{}', method: 'POST', path: '/update', query: DEFERRED });
     expect(getByRole(root, 'status', 'Done: Action completed.')).toBeTruthy();
 
     getByRole(root, 'tab', 'Account').click();
+
     await flush();
 
     expect(root.textContent).toContain('dev@example.com');
@@ -1380,14 +1453,18 @@ describe('Panel', () => {
     const { dispose, root } = mount(makeHost(serviceRequest));
 
     await flush();
+
     getByRole(root, 'tab', 'Maintenance').click();
+
     await flush();
 
     expect(serviceRequest).toHaveBeenCalledWith({ method: 'GET', path: '/conversations/backups', query: DEFERRED });
     expect(root.textContent).toContain('2 backups · 5.0 MB');
 
     getByRole(root, 'button', 'Restore Refactor auth').click();
+
     await flush();
+
     await flush();
 
     expect(serviceRequest).toHaveBeenCalledWith({
@@ -1428,6 +1505,7 @@ describe('Panel', () => {
     expect(root.textContent).toContain('Service down');
 
     getByRole(root, 'tab', 'Tools').click();
+
     await flush();
 
     getByRole(root, 'button', 'Plugins').click();
@@ -1462,6 +1540,7 @@ describe('Panel', () => {
     await flush();
 
     expect(missing.root.textContent).toContain('agy CLI not found');
+
     missing.dispose();
   });
 
@@ -1582,7 +1661,9 @@ describe('Panel', () => {
     expect(serviceRequest).toHaveBeenCalledWith(expect.objectContaining({ path: '/update' }));
 
     dispose();
+
     update.resolve(ok({ message: 'updated', ok: true }));
+
     await flush();
 
     expect(notify).not.toHaveBeenCalled();
@@ -1633,15 +1714,19 @@ describe('Panel', () => {
     const { dispose, root } = mount(makeHost(serviceRequest));
 
     await flush();
+
     getByRole(root, 'tab', 'Tools').click();
 
     await flush();
+
     getByRole(root, 'button', 'Remove fs').click();
 
     await flush();
+
     getByRole(getByRole(root, 'alert'), 'button', 'Remove').click();
 
     await flush();
+
     expect(getByRole(root, 'alert', 'Error: Another action on fs is running.')).toBeTruthy();
 
     dispose();
@@ -1652,9 +1737,11 @@ describe('Panel', () => {
     const { dispose, root } = mount(makeHost(makeService({ '/account': () => account.promise })));
 
     await flush();
+
     dispose();
 
     account.resolve(ok(accountBody(true)));
+
     await flush();
 
     expect(root.textContent).toBe('');

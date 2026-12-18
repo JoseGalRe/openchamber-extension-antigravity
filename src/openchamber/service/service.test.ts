@@ -5,7 +5,8 @@ import { OPENCHAMBER_LOCALE_HEADER, QUOTA_PROVIDER_PATH } from '@openchamber/sdk
 import { guestStatusViewSchema, quotaProviderSchemasV1 } from '@openchamber/sdk/schemas';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '#root/package.json' with { type: 'json' };
+
 import { t } from '../i18n/i18n.ts';
 import spanish from '../i18n/locales/es.json' with { type: 'json' };
 import { createJobs } from '../jobs/jobs.ts';
@@ -13,9 +14,9 @@ import { usageCard } from '../usage-card/usage-card.ts';
 
 import { createService } from './service.ts';
 
-import type { AgyClient, CommandActionResult, DiagnosticsSnapshot } from '../../agy/commands/commands.types.ts';
 import type { Jobs } from '../jobs/jobs.types.ts';
 import type { ServiceOptions } from './service.types.ts';
+import type { AgyClient, CommandActionResult, DiagnosticsSnapshot } from 'agy/commands/commands.types.ts';
 import type { QuotaProviderUsageData } from '@openchamber/sdk';
 import type { Server } from 'node:http';
 

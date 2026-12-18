@@ -1,5 +1,5 @@
-import type { Message } from '../../openchamber/i18n/i18n.types.ts';
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
+import type { Message } from 'openchamber/i18n/i18n.types.ts';
 
 /**
  * A Quota window as `/usage` reports it.
