@@ -62,7 +62,7 @@
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
-    "@josegalre/opencode-plugin-antigravity-acp": "0.16.0",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.16.1",
     "@openchamber/sdk": "2.10.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
