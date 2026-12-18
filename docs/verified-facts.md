@@ -3,6 +3,12 @@
 What was checked in the OpenChamber source or by running the real binaries, with the version and date of each check.
 Recheck a fact before relying on it after an upgrade, and add what you verify here.
 
+## OpenChamber SDK 2.11.0 (2026-12-18)
+
+- `parseManifestJson` in SDK 2.10.2 and 2.11.0 accepted the same ZIP manifest with all nine options for plugin
+  0.16.1. Both versions accepted `↻` as the native Work Status refresh button label and rejected `icon` and
+  `tooltip` separately in `guestStatusViewSchema`.
+
 ## OpenChamber 2.10.2 and agy 1.6.0 (2026-12-18)
 
 - Native Work Status header buttons accept only `kind`, `id`, `label` and optional `disabled`. The SDK's
