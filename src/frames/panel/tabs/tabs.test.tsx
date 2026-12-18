@@ -15,6 +15,7 @@ import {
 import { AccountTab } from './account-tab.tsx';
 import { DiagnosticsTab } from './diagnostics-tab.tsx';
 import { MaintenanceTab } from './maintenance-tab.tsx';
+import { RemoteControlSection } from './remote-control-section.tsx';
 import { ToolsTab } from './tools-tab.tsx';
 
 import type { AgyLoginState } from '../../../agy/cli/cli.types.ts';
@@ -42,6 +43,8 @@ function makeFailingApi(): AntigravityApi {
     getAccount: vi.fn<AntigravityApi['getAccount']>(() => fail('account failed')),
     getDiagnostics: vi.fn<AntigravityApi['getDiagnostics']>(() => fail('diag failed')),
     getRemoteControl: vi.fn<AntigravityApi['getRemoteControl']>(() => fail('rc failed')),
+    getServices: vi.fn<AntigravityApi['getServices']>(() => fail('services failed')),
+    getUpdate: vi.fn<AntigravityApi['getUpdate']>(() => fail('check failed')),
     importPlugins: vi.fn<AntigravityApi['importPlugins']>(() => fail('import failed')),
     installPlugin: vi.fn<AntigravityApi['installPlugin']>(() => fail('install failed')),
     listBackups: vi.fn<AntigravityApi['listBackups']>(() => fail('backups failed')),
@@ -55,6 +58,7 @@ function makeFailingApi(): AntigravityApi {
     removeMcpServer: vi.fn<AntigravityApi['removeMcpServer']>(() => fail('remove failed')),
     runUpdate: vi.fn<AntigravityApi['runUpdate']>(() => fail('update failed')),
     setRemoteControl: vi.fn<AntigravityApi['setRemoteControl']>(() => fail('rc set failed')),
+    setServer: vi.fn<AntigravityApi['setServer']>(() => fail('server failed')),
     startLogin: vi.fn<AntigravityApi['startLogin']>(() => fail('start failed')),
     submitLoginCode: vi.fn<AntigravityApi['submitLoginCode']>(() => fail('submit failed')),
     toggleMcpServer: vi.fn<AntigravityApi['toggleMcpServer']>(() => fail('toggle failed')),
@@ -166,7 +170,6 @@ function mountAccount(api: AntigravityApi, initial: AccountSnapshot, next: () =>
       onOpenUrl={noFeedback}
       onRefresh={onRefresh}
       onRefreshRemoteControl={onRefreshRemoteControl}
-      remoteControl={INACTIVE_DAEMON}
     />
   ));
 
@@ -190,7 +193,6 @@ describe('AccountTab', () => {
         onOpenUrl={noFeedback}
         onRefresh={refreshNothing}
         onRefreshRemoteControl={refreshNothing}
-        remoteControl={INACTIVE_DAEMON}
       />
     ));
 
@@ -205,7 +207,7 @@ describe('AccountTab', () => {
     view.dispose();
   });
 
-  it('ends with a note that it never calls Google and runs everything through agy, even when the read fails', () => {
+  it('explains who reads credentials and how updates are checked even when the account read fails', () => {
     const view = mountView(() => (
       <AccountTab
         account={{ error: 'Service down', status: 'error' }}
@@ -214,12 +216,11 @@ describe('AccountTab', () => {
         onOpenUrl={noFeedback}
         onRefresh={refreshNothing}
         onRefreshRemoteControl={refreshNothing}
-        remoteControl={INACTIVE_DAEMON}
       />
     ));
 
-    const footnote = 'This extension never calls Google and never reads your credentials: '
-      + 'everything runs through the official agy CLI on this machine.';
+    const footnote = 'Only agy connects to Google and reads your credentials. '
+      + 'The extension checks the public CLI changelog on GitHub for updates.';
 
     expect(view.root.textContent.replaceAll(/\s+/gu, ' ').trimEnd().endsWith(footnote)).toBe(true);
 
@@ -552,7 +553,6 @@ describe('AccountTab', () => {
         onOpenUrl={noFeedback}
         onRefresh={onRefresh}
         onRefreshRemoteControl={refreshNothing}
-        remoteControl={INACTIVE_DAEMON}
       />
     ));
 
@@ -593,7 +593,6 @@ describe('AccountTab quota', () => {
         onOpenUrl={noFeedback}
         onRefresh={refreshNothing}
         onRefreshRemoteControl={refreshNothing}
-        remoteControl={INACTIVE_DAEMON}
       />
     ));
 
@@ -613,7 +612,7 @@ const ACTIVE_DAEMON: RemoteControlStatus = {
 };
 
 /**
- * Renders the Account tab, signed in, over a Remote Control resource signal.
+ * Opens the Remote Control section over a daemon status signal.
  *
  * @param api Service API the tab calls.
  * @param initial First Remote Control resource.
@@ -630,21 +629,20 @@ function mountDaemon(
   const onRefreshRemoteControl = vi.fn<() => Promise<void>>(() => Promise.resolve());
 
   const view = mountView(() => (
-    <AccountTab
-      account={ready(snapshot(null, { auth: { account: 'dev@example.com', signedIn: true, summary: 'Signed in' } }))}
+    <RemoteControlSection
       api={api}
-      onCopy={copied}
       onOpenUrl={onOpenUrl}
-      onRefresh={refreshNothing}
-      onRefreshRemoteControl={onRefreshRemoteControl}
+      onRefresh={onRefreshRemoteControl}
       remoteControl={remoteControl()}
     />
   ));
 
+  getByRole(view.root, 'button', 'Remote Control').click();
+
   return { ...view, onRefreshRemoteControl, setRemoteControl };
 }
 
-describe('AccountTab Remote Control', () => {
+describe('ServicesTab Remote Control', () => {
   it('shows the instance without the log hint, opens it, and stops the daemon only after confirming', async () => {
     const api = makeFailingApi();
 
@@ -657,6 +655,7 @@ describe('AccountTab Remote Control', () => {
 
     const { dispose, onRefreshRemoteControl, root } = mountDaemon(api, ready(ACTIVE_DAEMON), onOpenUrl);
 
+    await flush();
     expect(getByRole(root, 'button', 'Remote Control').getAttribute('aria-expanded')).toBe('true');
     expect(root.textContent).toContain('Instanceagamotto-deep-aurora');
     expect(root.textContent).not.toContain('journalctl');
@@ -707,6 +706,7 @@ describe('AccountTab Remote Control', () => {
       }),
     );
 
+    await flush();
     expect(root.textContent).not.toContain(ACTIVE_DAEMON.instanceName);
     expect(getByLabelText(root, 'Instance name (optional)').value).toBe('');
     expect(queryAllByRole(root, 'button', 'Open in Antigravity')).toHaveLength(0);
@@ -740,8 +740,7 @@ describe('AccountTab Remote Control', () => {
     expect(root.textContent).toContain('Remote Control unavailable');
     expect(root.textContent).toContain('rc down');
 
-    // The account's own sections stay beside the daemon's error.
-    expect(getByRole(root, 'button', 'Sign out')).toBeTruthy();
+    expect(getByRole(root, 'button', 'Remote Control')).toBeTruthy();
     dispose();
   });
 
@@ -753,6 +752,7 @@ describe('AccountTab Remote Control', () => {
 
     const { dispose, onRefreshRemoteControl, root } = mountDaemon(api, INACTIVE_DAEMON);
 
+    await flush();
     getByRole(root, 'button', 'Start daemon').click();
     await flush();
     expect(getByRole(root, 'button', 'Start daemon').hasAttribute('disabled')).toBe(true);
@@ -1133,6 +1133,8 @@ describe('ToolsTab', () => {
       <ToolsTab api={api} mcpServers={ready([])} models={ready([])} onRefresh={onRefresh} plugins={ready([])} />
     ));
 
+    getByRole(root, 'button', 'Plugins').click();
+    await flush();
     getByRole(root, 'button', 'Check plugin').click();
     await flush();
 
@@ -1195,6 +1197,8 @@ describe('ToolsTab', () => {
       />
     ));
 
+    getByRole(root, 'button', 'Plugins').click();
+    await flush();
     getByRole(root, 'button', label).click();
     await flush();
 
@@ -1261,6 +1265,9 @@ describe('ToolsTab', () => {
     getByRole(view.root, 'button', 'Close').click();
     await flush();
 
+    getByRole(view.root, 'button', 'Plugins').click();
+    getByRole(view.root, 'button', 'Available Models').click();
+    await flush();
     getByRole(view.root, 'button', 'Install').click();
     await flush();
 
@@ -1302,7 +1309,7 @@ describe('ToolsTab', () => {
     view.dispose();
   });
 
-  it('shows each failed list in its own banner and empty lists as empty states', () => {
+  it('shows each failed list in its own banner and empty lists as empty states', async () => {
     const api = makeFailingApi();
     const onRefresh = vi.fn<() => Promise<void>>(() => Promise.resolve());
 
@@ -1316,6 +1323,10 @@ describe('ToolsTab', () => {
       />
     ));
 
+    getByRole(failed.root, 'button', 'Plugins').click();
+
+    await flush();
+
     expect(failed.root.textContent).toContain('MCP servers unavailable');
     expect(failed.root.textContent).toContain('mcp down');
     expect(failed.root.textContent).toContain('plugins down');
@@ -1326,6 +1337,11 @@ describe('ToolsTab', () => {
     const empty = mountView(() => (
       <ToolsTab api={api} mcpServers={ready([])} models={ready([])} onRefresh={onRefresh} plugins={ready([])} />
     ));
+
+    getByRole(empty.root, 'button', 'Plugins').click();
+    getByRole(empty.root, 'button', 'Available Models').click();
+
+    await flush();
 
     expect(empty.root.textContent).toContain('No MCP servers configured');
     expect(empty.root.textContent).toContain('No agy plugins installed');
@@ -1353,6 +1369,8 @@ describe('DiagnosticsTab', () => {
           installed: true,
         })}
         onRefresh={onRefresh}
+        services={{ status: 'loading' }}
+        update={{ status: 'loading' }}
       />
     ));
 
@@ -1379,7 +1397,13 @@ describe('DiagnosticsTab', () => {
     view.dispose();
 
     const failed = mountView(() => (
-      <DiagnosticsTab api={api} diagnostics={{ error: 'diag down', status: 'error' }} onRefresh={onRefresh} />
+      <DiagnosticsTab
+        api={api}
+        diagnostics={{ error: 'diag down', status: 'error' }}
+        onRefresh={onRefresh}
+        services={{ status: 'loading' }}
+        update={{ status: 'loading' }}
+      />
     ));
 
     expect(failed.root.textContent).toContain('Diagnostics unavailable');

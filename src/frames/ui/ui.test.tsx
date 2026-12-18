@@ -128,7 +128,7 @@ describe('ui primitives', () => {
             <RefreshIcon />
           </IconButton>
 
-          <Section action={<Button label="Add" onClick={onAction} />} title="Quota">
+          <Section action={<Button label="Add" onClick={onAction} />} id="quota" title="Quota">
             <Card class="extra">
               <Meter label="Gemini 5h" tone="warning" value={75} />
 
@@ -140,7 +140,7 @@ describe('ui primitives', () => {
             </Card>
           </Section>
 
-          <Section defaultCollapsed={true} title="Folded">
+          <Section defaultCollapsed={true} id="folded" title="Folded">
             <p>Hidden body</p>
           </Section>
 

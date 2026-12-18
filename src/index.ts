@@ -2,7 +2,7 @@ import packageJson from '../package.json' with { type: 'json' };
 
 import { agyEnvironment, findAgy, findUserRuntimeDir, runAgy, runAgyArgs, startAgyLogin } from './agy/cli/cli.ts';
 import { createAgyClient } from './agy/commands/commands.ts';
-import { createHelpProbe, createUsageReader } from './agy/usage/usage.ts';
+import { createHelpProbe, createUsageReader, shareNativeHelp } from './agy/usage/usage.ts';
 import { checkGlobalOpenCodePlugin } from './openchamber/global-plugin/global-plugin.ts';
 import { createService } from './openchamber/service/service.ts';
 import { usageCard } from './openchamber/usage-card/usage-card.ts';
@@ -22,7 +22,7 @@ const agyEnv = agyEnvironment(process.env, await findUserRuntimeDir(process.plat
 
 const locate = () => findAgy(process.env);
 const runPrint: PrintRunner = (binary, slash, timeoutMs) => runAgy(binary, slash, timeoutMs, agyEnv);
-const runArgs: ArgsRunner = (binary, args, timeoutMs) => runAgyArgs(binary, args, timeoutMs, agyEnv);
+const runArgs: ArgsRunner = shareNativeHelp((binary, args, timeoutMs) => runAgyArgs(binary, args, timeoutMs, agyEnv));
 
 /**
  * The `/help` Probe the usage reader and the `/credits` read share: `/help` runs once per `agy` build.

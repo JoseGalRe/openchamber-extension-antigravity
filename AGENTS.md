@@ -3,8 +3,8 @@
 An OpenChamber extension for Google Antigravity. It carries the published OpenCode plugin
 `@josegalre/opencode-plugin-antigravity-acp` into the OpenCode that OpenChamber starts, shows the Antigravity quota on
 OpenChamber's Usage page from a local service that runs the official `agy` CLI, and adds two frames over the same
-service: the Antigravity panel (rail icon, full page and mobile; account, tools, maintenance and diagnostics tabs) and
-a Work Status section (sign-in state and the first quota meters). It ships as a ZIP installed from Settings →
+service: the Antigravity panel (rail icon, full page and mobile; account, maintenance, tools, services and diagnostics) and
+a Work Status section (Gemini quota used, sign-in and shared server state). It ships as a ZIP installed from Settings →
 Extensions.
 
 The plugin lives in `../opencode-plugin-antigravity-acp`. Its boundaries, toolchain and code format apply here too;
@@ -20,13 +20,15 @@ this file repeats what this repository needs and adds what is its own.
 
 ## Boundaries that do not move
 
-- **`agy` is the only source** (decided 2026-11-25, widened 2026-12-11). The service learns about Antigravity and acts
+- **`agy` owns local state and actions** (decided 2026-11-25, widened 2026-12-18). The service reads local state and acts
   on it only by running `agy` as the user would in a terminal: a slash command its `/help` lists in print mode
   (`agy --print /usage --output-format json`), or, since 2026-12-11, one of these native subcommands: `--help`,
   `--version`, `usage --json`, `login --status`, `login --no-browser`, `logout`, `models`, `conversations` (`list`,
   `clean`, `compact`, each action also as `--dry-run`; `compact --undo` and `--delete-backups`), `mcp`, `plugin`,
-  `remote-control`, `update`, `changelog`. `login --no-browser` relays the authorization code the user pastes
-  to `agy`'s stdin; the service never logs or stores it (it keeps it only to scrub it from a failure message). Every
+  `remote-control`, `server` (`status`, `start`, `stop`, `restart --wait`), `update`, `changelog`.
+  Require `server` in native `--help` and a fresh, compatible status before a server action. Never force a restart.
+  `login --no-browser` relays the authorization code the user pastes to `agy`'s stdin; the service never logs
+  or stores it (it keeps it only to scrub it from a failure message). Every
   name, id or target the Panel sends is validated before it reaches `agy` (no leading `-`, no control character,
   conversation ids as `agy` lists them, a clean needs a non-zero filter and `keepRecent` alone keeps at least one,
   the code passes `isValidLoginCode`, which the Panel shares), and `mcp add` passes the command after `--`. Never read
@@ -36,6 +38,10 @@ this file repeats what this repository needs and adds what is its own.
   runs its daemon, not where `agy` connects. `agy` never gets OpenChamber's `OPENCHAMBER_SERVICE_*` (port, token).
   OpenChamber's built-in Antigravity usage provider reads the credentials from disk and calls Google's quota endpoint
   with them; that is exactly what this extension does not do.
+- **Published version only** (2026-12-18). The Panel's `GET /updates` is the sole exception to CLI-only reads.
+  `src/agy/updates/` reads the public CLI changelog at one fixed GitHub URL without credentials or redirects.
+  Never send local data. See `README.md` (Terms and privacy) for timing. Keep a failed check distinct from a
+  current version. Only a confirmed `agy update` installs anything. Usage and Work Status never check releases.
 - **`/usage` only after `/help`** (decided 2026-11-25; native read added 2026-12-11). `agy` 1.5.17 sends a slash
   command it does not know to the model as a prompt, which starts a conversation and spends quota. So the usage read
   first runs `agy --help` once per `agy` build (path, size, modification time; native and offline, 3 seconds at most)
@@ -101,12 +107,13 @@ except the frames' shared `base.css` and `tsconfig.json`.
   `/login/start` and `/login/code` answer the current state (`starting`, `completing`) after 12 seconds and the Panel
   polls `GET /account?fresh=1`; the account read stops at 15 seconds and leaves out a late `/usage` or `/credits`.
 - `src/openchamber/jobs/`: the action jobs, keyed by the resource they work on (`plugin:<name>`, `mcp:<name>`,
-  `conversations`, `remote-control`, `update`, `logout`, `plugins/import`), one at a time per resource: the same
+  `conversations`, `remote-control`, `server`, `update`, `logout`, `plugins/import`), one at a time per resource: the same
   action with equal arguments answers the running job, anything else `409 { error: 'BUSY', message }`; at most 16
   run (`429 BUSY` past that). A 12-second reply wait; finished results kept ten minutes, at most 16 of them.
 - `src/openchamber/global-plugin/`: looks for a copy of the plugin the user installed in OpenCode's global config or
   plugins folder, which would shadow the bundled one.
-- `src/frames/panel/`: the Panel (Solid), with its Account, Tools, Maintenance and Diagnostics tabs in `tabs/`.
+- `src/frames/panel/`: the Panel (Solid), with Account, Maintenance, Tools, Services and Diagnostics in `tabs/`.
+  Keep the native host header outside the frame. See `DESIGN.md` for tabs, Refresh and the update notice.
 - `src/openchamber/status-view/`: native Work Status (`/status`), including its folded summary. A declared `source`
   takes precedence over the frame in `src/frames/status/`. Keep account identifiers and login URLs out of both.
 - `src/openchamber/i18n/`: add a language as `locales/<language-tag>.json` (for example `pt-BR.json`). Mirror the
@@ -115,6 +122,8 @@ except the frames' shared `base.css` and `tsconfig.json`.
   Keep `i18n.ts` generic. Put Antigravity labels shared by the service and frames in `i18n.messages.ts`.
   Send only static action outcomes through the host notification channel.
 - `src/frames/ui/`: the Solid wrappers over the SDK's controls and the icons both frames share.
+- `src/frames/sections/`: keep a stable `Section` id across language and label changes. Store one collapsed
+  boolean per `sections.v1.<id>` in SDK device storage when advertised, otherwise keep choices in the panel.
 - `src/frames/service-client/`: the frames' typed client for the service routes, and the quota formatting they share.
 - `src/frames/testing/`: the frames' test helpers (role and label queries, typing that waits for Solid's flush,
   deferred answers, mounting a view); only tests import it.
@@ -206,7 +215,7 @@ bundle that OpenChamber loads in a sandboxed iframe. They talk only to this exte
   an inline `ConfirmRow`, never a modal. Its result is an `Outcome`: `role="status"` with `Done:`, or `role="alert"`
   with `Error:`, so success and failure are not told apart by color alone. Every control has an accessible name;
   repeated buttons name their item (`Remove fs`).
-- Links open through the host only when they are `https:` (`isHttpsUrl`).
+- Open links through the host. Require `isHttpsUrl` for external URLs. Never auto-open CLI text.
 - Tests query by role and label through `src/frames/testing/` and type with `typeInto`, which waits for Solid's flush;
   no structural selectors and no `if (element)` guards.
 - Use literal `t('…')` calls so i18n Ally can find every translation. In Solid, get `t` from `useContext(Locale)`

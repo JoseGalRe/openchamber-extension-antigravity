@@ -93,7 +93,9 @@ All colors defer to OpenChamber host theme tokens (`--oc-fg`, `--oc-muted`, `--o
 
 ## Layout
 
-- **Rail (280 px+):** Single-column `minmax(0, 1fr)` stack with `12px` body padding, header divider, and collapsible `Section` blocks. Narrow panels use two rows of tabs to fit translated labels beside Refresh.
+- **Header:** OpenChamber owns the title, icon and window controls. Start the frame with SDK tabs and Refresh on the right, followed by a divider. A new CLI release adds a notice below the divider linking to Diagnostics, where the update controls replace the notice.
+- **Disclosure:** Remember open and closed sections per device.
+- **Rail (280 px+):** Single-column `minmax(0, 1fr)` stack with `12px` body padding and collapsible `Section` blocks. Wrap tabs into two or three rows as space narrows. Folded Tools sections show counts; Services opens with the shared server and keeps Remote Control folded.
 - **Full Page (`html[data-surface="page"]`):** `20px 28px` padding, `max-width: 960px` centered container.
 - **Two columns when wide:** `.panel-shell` is the query container (`container: panel / inline-size`), so the Panel's
   own width decides, not the window's. Each tab's `.tab-grid` stacks its sections below `720px` and pairs them from
@@ -101,7 +103,8 @@ All colors defer to OpenChamber host theme tokens (`--oc-fg`, `--oc-muted`, `--o
   `Section wide` (`.section-wide`) spans both columns: long lists and content that needs the width (Saved
   Conversations, Pre-compact Backups, Available Models, Remote Control). Anything else a tab shows directly (an error
   banner, a skeleton, an outcome) spans both too. Pairs: Account `Session | Quota & Credits`; Maintenance
-  `Clean Up | Compact`; Tools `MCP Servers | Plugins`; Diagnostics `Environment & Versions | Latest agy Release Notes`.
+  `Clean Up | Compact`; Tools `MCP Servers | Plugins`; Diagnostics `CLI updates | CLI capabilities`, then
+  `Environment & Versions | Latest agy Release Notes`. Services sections span both columns.
   Without container query support a tab keeps one column.
 - **Touch (`@media (pointer: coarse)`):** `.icon-button` and `.section-toggle` expand to `36px`, card padding increases to `12px`.
 - **Motion:** 150–220 ms state transitions only; disabled under `prefers-reduced-motion: reduce`.

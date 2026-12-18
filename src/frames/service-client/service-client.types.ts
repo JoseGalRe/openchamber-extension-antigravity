@@ -13,9 +13,22 @@ import type {
   PluginItem,
   RemoteControlAction,
   RemoteControlStatus,
+  ServerAction,
+  ServicesSnapshot,
+  UpdateSnapshot,
 } from '../../agy/commands/commands.types.ts';
 import type { FrameMessage } from '../locale/locale.types.ts';
 import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
+
+/**
+ * Shared server status and the machine running the CLI.
+ */
+export type PanelServices = ServicesSnapshot & {
+  /**
+   * Host running the extension service.
+   */
+  readonly machine: string;
+};
 
 /**
  * The part of OpenChamber's frame host needed to call the local Service.
@@ -224,6 +237,24 @@ export type AntigravityApi = {
    */
   readonly getRemoteControl: (fresh?: boolean) => Promise<ServiceResult<RemoteControlStatus>>;
   /**
+   * Reads the CLI host and shared server status.
+   *
+   * @param fresh Skip cached status.
+   *
+   * @example await api.getServices(true);
+   *
+   * @returns The server snapshot or a request failure.
+   */
+  readonly getServices: (fresh?: boolean) => Promise<ServiceResult<PanelServices>>;
+  /**
+   * Checks for a newer CLI.
+   *
+   * @example await api.getUpdate();
+   *
+   * @returns The version comparison or a request failure.
+   */
+  readonly getUpdate: () => Promise<ServiceResult<UpdateSnapshot>>;
+  /**
    * Imports plugins from `claude` or `gemini`.
    *
    * @param source CLI source name.
@@ -387,6 +418,16 @@ export type AntigravityApi = {
    * @returns Action result.
    */
   readonly setRemoteControl: (input: RemoteControlAction) => Promise<ServiceResult<CommandActionResult>>;
+  /**
+   * Runs a confirmed server action.
+   *
+   * @param action The requested action.
+   *
+   * @example await api.setServer('stop');
+   *
+   * @returns The completed action or a request failure.
+   */
+  readonly setServer: (action: ServerAction) => Promise<ServiceResult<CommandActionResult>>;
   /**
    * Starts `--no-browser` sign-in.
    *

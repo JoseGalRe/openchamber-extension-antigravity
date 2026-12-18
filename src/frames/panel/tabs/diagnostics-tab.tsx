@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, Show, useContext } from 'solid-js';
 
 import { UPDATE_COMPLETED, UPDATE_FAILED } from '../../locale/locale.messages.ts';
 import { Locale } from '../../locale/locale.ts';
+import { TextLinks } from '../../ui/links.tsx';
 import { Banner, Button, Card, ConfirmRow, FieldRow, Outcome, ResourceView, Section } from '../../ui/ui.tsx';
 
 import type { ActionFeedback } from '../../ui/ui.types.ts';
@@ -28,6 +29,20 @@ export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
   onCleanup(() => {
     isDisposed = true;
   });
+
+  function releaseStatus(): string {
+    const { status, value } = props.update;
+
+    if (status === 'loading') {
+      return t('updates.checking');
+    }
+
+    if (status === 'error' || !value?.installed || !value.published) {
+      return t('updates.unknown');
+    }
+
+    return value.available ? t('updates.published', { published: value.published }) : t('updates.current');
+  }
 
   async function handleUpdate(): Promise<void> {
     setUpdating(true);
@@ -58,27 +73,15 @@ export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
     <ResourceView errorTitle={t('diagnostics.unavailable')} lines={4} resource={props.diagnostics}>
       {(diag) => (
         <div class="tab-grid">
-          <Section title={t('diagnostics.title')}>
-            <Show when={diag().globalPlugin.hasDuplicate}>
-              <Banner
-                body={t('diagnostics.duplicate-description', {
-                  location: diag().globalPlugin.location ?? t('diagnostics.global-config'),
-                })}
-                title={t('diagnostics.duplicate-title')}
-                tone="warning"
-              />
-            </Show>
-
+          <Section id="diagnostics.updates" title={t('updates.title')}>
             <Card>
-              <div class="field-list">
-                <FieldRow label={t('diagnostics.binary')} mono={true} value={diag().binaryPath ?? t('common.not-found')} />
+              <FieldRow
+                label={t('diagnostics.cli-version')}
+                mono={true}
+                value={props.update.value?.installed ?? diag().agyVersion ?? t('common.unavailable')}
+              />
 
-                <FieldRow label={t('diagnostics.cli-version')} mono={true} value={diag().agyVersion ?? t('common.unavailable')} />
-
-                <FieldRow label={t('diagnostics.extension-version')} mono={true} value={diag().extensionVersion} />
-
-                <FieldRow label={t('diagnostics.bundled-plugin')} mono={true} value={diag().bundledPluginVersion} />
-              </div>
+              <span>{releaseStatus()}</span>
 
               <div class="row-start">
                 <Button
@@ -104,13 +107,48 @@ export function DiagnosticsTab(props: DiagnosticsTabProps): JSX.Element {
             </Card>
           </Section>
 
-          <Section title={t('diagnostics.release-notes')}>
+          <Section id="diagnostics.capabilities" title={t('services.capabilities')}>
+            <ResourceView errorTitle={t('services.unavailable')} lines={1} resource={props.services}>
+              {(data) => (
+                <Card>
+                  <FieldRow
+                    label={t('services.server')}
+                    value={data().server === 'unsupported' ? t('services.unsupported') : t('services.available')}
+                  />
+                </Card>
+              )}
+            </ResourceView>
+          </Section>
+
+          <Section id="diagnostics.environment" title={t('diagnostics.title')}>
+            <Show when={diag().globalPlugin.hasDuplicate}>
+              <Banner
+                body={t('diagnostics.duplicate-description', {
+                  location: diag().globalPlugin.location ?? t('diagnostics.global-config'),
+                })}
+                title={t('diagnostics.duplicate-title')}
+                tone="warning"
+              />
+            </Show>
+
+            <Card>
+              <div class="field-list">
+                <FieldRow label={t('diagnostics.binary')} mono={true} value={diag().binaryPath ?? t('common.not-found')} />
+
+                <FieldRow label={t('diagnostics.extension-version')} mono={true} value={diag().extensionVersion} />
+
+                <FieldRow label={t('diagnostics.bundled-plugin')} mono={true} value={diag().bundledPluginVersion} />
+              </div>
+            </Card>
+          </Section>
+
+          <Section id="diagnostics.notes" title={t('diagnostics.release-notes')}>
             <Card>
               <Show
                 fallback={<p class="empty-state">{t('diagnostics.notes-unavailable')}</p>}
                 when={diag().changelogNotes.length > 0}>
                 <ul class="changelog-list">
-                  <For each={diag().changelogNotes}>{(note) => <li>{note}</li>}</For>
+                  <For each={diag().changelogNotes}>{(note) => <li><TextLinks text={note} /></li>}</For>
                 </ul>
               </Show>
             </Card>

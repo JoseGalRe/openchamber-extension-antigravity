@@ -12,6 +12,7 @@ import {
 } from '../../locale/locale.messages.ts';
 import { Locale, signedOutSummary } from '../../locale/locale.ts';
 import { formatQuotaMeters, httpsUrlOf } from '../../service-client/service-client.ts';
+import { TextLinks } from '../../ui/links.tsx';
 import {
   Badge,
   Banner,
@@ -25,8 +26,6 @@ import {
   Section,
   TextField,
 } from '../../ui/ui.tsx';
-
-import { RemoteControlSection } from './remote-control-section.tsx';
 
 import type { AgyLoginState } from '../../../agy/cli/cli.types.ts';
 import type { AccountSnapshot } from '../../../agy/commands/commands.types.ts';
@@ -68,9 +67,9 @@ function loginKey(login: AgyLoginState | null): string {
 
 /**
  * Account tab: `agy` sign-in status, interactive `--no-browser` sign-in, inline-confirmed sign-out,
- * detailed quota meters, G1 credits balance, and the Remote Control daemon.
+ * detailed quota meters and G1 credits balance.
  *
- * @param props Account snapshot, Remote Control state, and callbacks.
+ * @param props Account snapshot and callbacks.
  *
  * @returns Rendered Account workspace.
  */
@@ -413,7 +412,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
         <ResourceView errorTitle={t('service.unavailable')} lines={4} resource={props.account}>
           {(account) => (
             <>
-              <Section title={t('account.session')}>
+              <Section id="account.session" title={t('account.session')}>
                 <Show when={account().machine}>
                   {(machine) => <FieldRow label={t('account.cli-host')} mono={true} value={machine()} />}
                 </Show>
@@ -444,7 +443,7 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                     </div>
 
                     <Show when={!account().auth.signedIn}>
-                      <p class="outcome muted">{signedOutSummary(account().auth, t)}</p>
+                      <p class="outcome muted"><TextLinks text={signedOutSummary(account().auth, t)} /></p>
                     </Show>
 
                     <div class="row-start">
@@ -509,7 +508,15 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                             {t('account.sign-in.instructions')}
                           </p>
 
-                          <div class="login-url-box mono">{url()}</div>
+                          <div class="login-url-box mono">
+                            <button
+                              class="text-link"
+                              disabled={isBusy()}
+                              onClick={() => void handleOpenUrl(url())}
+                              type="button">
+                              {url()}
+                            </button>
+                          </div>
 
                           <div class="row-start">
                             <Button
@@ -568,9 +575,9 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
                 </Show>
               </Section>
 
-              <Section title={t('quota.title')}>
+              <Section id="account.quota" title={t('quota.title')}>
                 <Card>
-                  <Show fallback={<p class="outcome muted">{usageFallback()}</p>} when={meters().length > 0}>
+                  <Show fallback={<p class="outcome muted"><TextLinks text={usageFallback()} /></p>} when={meters().length > 0}>
                     <div class="item-list">
                       <For each={meters()} keyed={(item) => item.label}>
                         {(item) => (
@@ -623,13 +630,6 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
             </>
           )}
         </ResourceView>
-
-        <RemoteControlSection
-          api={props.api}
-          onOpenUrl={props.onOpenUrl}
-          onRefresh={props.onRefreshRemoteControl}
-          remoteControl={props.remoteControl}
-        />
       </div>
 
       <p class="tab-footnote">

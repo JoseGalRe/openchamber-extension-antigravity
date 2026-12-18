@@ -1,13 +1,16 @@
-import { createSignal, Match, onCleanup, onSettled, Switch, untrack } from 'solid-js';
+import { createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch, untrack, useContext } from 'solid-js';
 
 import { COPIED, COPY_FAILED, OPEN_FAILED, OPEN_REFUSED } from '../locale/locale.messages.ts';
 import { createLocale, Locale } from '../locale/locale.ts';
+import { createSectionPreferences, Sections } from '../sections/sections.ts';
 import { createAntigravityApi, isHttpsUrl } from '../service-client/service-client.ts';
-import { IconButton, RefreshIcon, Tabs } from '../ui/ui.tsx';
+import { LinkHost } from '../ui/links.tsx';
+import { Button, IconButton, RefreshIcon, Tabs } from '../ui/ui.tsx';
 
 import { AccountTab } from './tabs/account-tab.tsx';
 import { DiagnosticsTab } from './tabs/diagnostics-tab.tsx';
 import { MaintenanceTab } from './tabs/maintenance-tab.tsx';
+import { ServicesTab } from './tabs/services-tab.tsx';
 import { ToolsTab } from './tabs/tools-tab.tsx';
 
 import type {
@@ -19,8 +22,9 @@ import type {
   ModelItem,
   PluginItem,
   RemoteControlStatus,
+  UpdateSnapshot,
 } from '../../agy/commands/commands.types.ts';
-import type { ServiceResult } from '../service-client/service-client.types.ts';
+import type { PanelServices, ServiceResult } from '../service-client/service-client.types.ts';
 import type { ActionFeedback, ResourceState } from '../ui/ui.types.ts';
 import type { ConversationSort, PanelProps, PanelResourceKey, PanelTabId } from './panel.types.ts';
 import type { JSX } from '@solidjs/web';
@@ -32,6 +36,7 @@ function tabOf(id: string): PanelTabId {
   switch (id) {
     case 'diagnostics':
     case 'maintenance':
+    case 'services':
     case 'tools': {
       return id;
     }
@@ -50,6 +55,19 @@ function tabOf(id: string): PanelTabId {
  * @returns Rendered Panel shell and active workspace tab.
  */
 export function Panel(props: PanelProps): JSX.Element {
+  const sections = createSectionPreferences(() => props.storage);
+
+  return (
+    <Sections value={sections}>
+      <LinkHost value={props.host.openUrl}>
+        <PanelContent host={props.host} />
+      </LinkHost>
+    </Sections>
+  );
+}
+
+function PanelContent(props: PanelProps): JSX.Element {
+  const sections = useContext(Sections);
   const host = untrack(() => props.host);
   const api = createAntigravityApi(host);
   const locale = createLocale(host);
@@ -65,6 +83,8 @@ export function Panel(props: PanelProps): JSX.Element {
     models: 0,
     plugins: 0,
     remoteControl: 0,
+    services: 0,
+    update: 0,
   };
 
   let isDisposed = false;
@@ -77,10 +97,20 @@ export function Panel(props: PanelProps): JSX.Element {
   const [conversations, setConversations] = createSignal<ResourceState<ConversationsSnapshot>>(LOADING);
   const [backups, setBackups] = createSignal<ResourceState<ConversationsPreview>>(LOADING);
   const [remoteControl, setRemoteControl] = createSignal<ResourceState<RemoteControlStatus>>(LOADING);
+  const [services, setServices] = createSignal<ResourceState<PanelServices>>(LOADING);
+  const [update, setUpdate] = createSignal<ResourceState<UpdateSnapshot>>(LOADING);
   const [mcpServers, setMcpServers] = createSignal<ResourceState<readonly McpServerItem[]>>(LOADING);
   const [plugins, setPlugins] = createSignal<ResourceState<readonly PluginItem[]>>(LOADING);
   const [models, setModels] = createSignal<ResourceState<readonly ModelItem[]>>(LOADING);
   const [diagnostics, setDiagnostics] = createSignal<ResourceState<DiagnosticsSnapshot>>(LOADING);
+
+  const available = createMemo(() => {
+    const check = update();
+
+    return check.status === 'ready' && check.value?.available && check.value.installed && check.value.published
+      ? t('updates.available', { installed: check.value.installed, published: check.value.published })
+      : null;
+  });
 
   function markDisposed(): void {
     isDisposed = true;
@@ -130,8 +160,20 @@ export function Panel(props: PanelProps): JSX.Element {
     return load('remoteControl', [remoteControl, setRemoteControl], () => api.getRemoteControl(isFresh));
   }
 
-  function loadDiagnostics(isFresh: boolean): Promise<void> {
-    return load('diagnostics', [diagnostics, setDiagnostics], () => api.getDiagnostics(isFresh));
+  function checkUpdate(): Promise<void> {
+    return load('update', [update, setUpdate], api.getUpdate);
+  }
+
+  function loadServices(isFresh: boolean): Promise<void> {
+    return load('services', [services, setServices], () => api.getServices(isFresh));
+  }
+
+  async function loadDiagnostics(isFresh: boolean): Promise<void> {
+    await Promise.all([
+      load('diagnostics', [diagnostics, setDiagnostics], () => api.getDiagnostics(isFresh)),
+      loadServices(isFresh),
+      checkUpdate(),
+    ]);
   }
 
   async function loadMaintenance(isFresh: boolean): Promise<void> {
@@ -149,14 +191,15 @@ export function Panel(props: PanelProps): JSX.Element {
     ]);
   }
 
-  async function loadAccountAndRemoteControl(isFresh: boolean): Promise<void> {
-    await Promise.all([loadAccount(isFresh), loadRemoteControl(isFresh)]);
+  async function loadServicesTab(isFresh: boolean): Promise<void> {
+    await Promise.all([loadServices(isFresh), loadRemoteControl(isFresh)]);
   }
 
   const tabLoaders: Readonly<Record<PanelTabId, (isFresh: boolean) => Promise<void>>> = {
-    account: loadAccountAndRemoteControl,
+    account: loadAccount,
     diagnostics: loadDiagnostics,
     maintenance: loadMaintenance,
+    services: loadServicesTab,
     tools: loadTools,
   };
 
@@ -193,7 +236,6 @@ export function Panel(props: PanelProps): JSX.Element {
     void loadConversations(sort, false);
   }
 
-  // Only `https:` links reach the host: a URL from `agy` output or `/credits` could carry any scheme.
   async function handleOpenUrl(url: string): Promise<ActionFeedback | null> {
     if (!isHttpsUrl(url)) {
       return OPEN_REFUSED;
@@ -218,7 +260,14 @@ export function Panel(props: PanelProps): JSX.Element {
     }
   }
 
-  onSettled(() => void refreshTab('account'));
+  onSettled(() => {
+    void refreshTab('account');
+    void checkUpdate();
+  });
+
+  const updateTimer = setInterval(() => void checkUpdate(), 5 * 60_000);
+
+  onCleanup(() => clearInterval(updateTimer));
 
   return (
     <Locale value={locale}>
@@ -230,6 +279,7 @@ export function Panel(props: PanelProps): JSX.Element {
               { id: 'account', label: t('tabs.account') },
               { id: 'maintenance', label: t('tabs.maintenance') },
               { id: 'tools', label: t('tabs.tools') },
+              { id: 'services', label: t('tabs.services') },
               { id: 'diagnostics', label: t('tabs.diagnostics') },
             ]}
             onChange={handleTabChange}
@@ -244,6 +294,16 @@ export function Panel(props: PanelProps): JSX.Element {
           </IconButton>
         </header>
 
+        <Show when={activeTab() !== 'diagnostics' && available()}>
+          {(release) => (
+            <div class="update-notice row" role="status">
+              <span>{release()}</span>
+
+              <Button label={t('updates.review')} onClick={() => handleTabChange('diagnostics')} size="sm" variant="outline" />
+            </div>
+          )}
+        </Show>
+
         <Switch>
           <Match when={activeTab() === 'account'}>
             <AccountTab
@@ -253,7 +313,6 @@ export function Panel(props: PanelProps): JSX.Element {
               onOpenUrl={handleOpenUrl}
               onRefresh={() => track(loadAccount(true))}
               onRefreshRemoteControl={() => track(loadRemoteControl(true))}
-              remoteControl={remoteControl()}
             />
           </Match>
 
@@ -278,10 +337,31 @@ export function Panel(props: PanelProps): JSX.Element {
             />
           </Match>
 
+          <Match when={activeTab() === 'services'}>
+            <ServicesTab
+              api={api}
+              onOpenUrl={handleOpenUrl}
+              onRefresh={() => track(loadServices(true))}
+              onRefreshRemoteControl={() => track(loadRemoteControl(true))}
+              remoteControl={remoteControl()}
+              services={services()}
+            />
+          </Match>
+
           <Match when={activeTab() === 'diagnostics'}>
-            <DiagnosticsTab api={api} diagnostics={diagnostics()} onRefresh={() => refreshTab('diagnostics', true)} />
+            <DiagnosticsTab
+              api={api}
+              diagnostics={diagnostics()}
+              onRefresh={() => refreshTab('diagnostics', true)}
+              services={services()}
+              update={update()}
+            />
           </Match>
         </Switch>
+
+        <Show when={sections?.failed()}>
+          <span class="muted" role="status">{t('common.preferences-failed')}</span>
+        </Show>
       </div>
     </Locale>
   );

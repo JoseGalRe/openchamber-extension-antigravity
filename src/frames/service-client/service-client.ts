@@ -14,6 +14,7 @@ import type {
   ConversationsSnapshot,
   DiagnosticsSnapshot,
   RemoteControlStatus,
+  UpdateSnapshot,
 } from '../../agy/commands/commands.types.ts';
 import type { UsageGroup, UsageReading } from '../../agy/usage/usage.types.ts';
 import type { Translator } from '../../openchamber/i18n/i18n.types.ts';
@@ -21,6 +22,7 @@ import type { FrameMessage } from '../locale/locale.types.ts';
 import type {
   AntigravityApi,
   FrameServiceHost,
+  PanelServices,
   QuotaMeterItem,
   ServiceFailure,
   ServiceResult,
@@ -119,6 +121,19 @@ const conversationsPreviewSchema: z.ZodMiniType<ConversationsPreview> = z.object
   count: z.number(),
   items: z.array(z.object({ id: z.string(), modified: z.string(), size: z.string(), title: z.string() })),
   totalSize: z.string(),
+});
+
+const servicesSchema: z.ZodMiniType<PanelServices> = z.object({
+  machine: z.string(),
+  server: z.enum(['active', 'inactive', 'unknown', 'unsupported']),
+  serverVersion: z.nullable(z.string()),
+  turns: z.nullable(z.number()),
+});
+
+const updateSchema: z.ZodMiniType<UpdateSnapshot> = z.object({
+  available: z.boolean(),
+  installed: z.nullable(z.string()),
+  published: z.nullable(z.string()),
 });
 
 const remoteControlSchema: z.ZodMiniType<RemoteControlStatus> = z.object({
@@ -323,7 +338,7 @@ export function formatQuotaMeters(usage: UsageReading, language = 'en'): readonl
 }
 
 /**
- * Whether `url` is an absolute `https:` URL, the only kind the frames hand to the host to open.
+ * Whether `url` is an absolute `https:` URL suitable for opening from external CLI text.
  *
  * @param url Candidate URL from the local service.
  *
@@ -523,6 +538,12 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     getRemoteControl: (isFresh) => {
       return request({ method: 'GET', path: withFresh('/remote-control', isFresh) }, remoteControlSchema);
     },
+    getServices: (isFresh) => {
+      return request({ method: 'GET', path: withFresh('/services', isFresh) }, servicesSchema);
+    },
+    getUpdate: () => {
+      return request({ method: 'GET', path: '/updates' }, updateSchema);
+    },
     importPlugins: (source) => {
       return act('/plugins/import', { source });
     },
@@ -564,6 +585,9 @@ export function createAntigravityApi(host: FrameServiceHost): AntigravityApi {
     },
     setRemoteControl: (input) => {
       return act('/remote-control', input);
+    },
+    setServer: (action) => {
+      return act('/services/server', { action });
     },
     startLogin: () => {
       return post('/login/start', {}, loginStateSchema);

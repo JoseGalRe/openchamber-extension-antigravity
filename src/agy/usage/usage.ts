@@ -241,6 +241,38 @@ export function parseSubcommands(text: string): readonly string[] {
 }
 
 /**
+ * Share the offline capability probe between quota reads and Services for the current executable.
+ *
+ * @param run Native CLI runner.
+ *
+ * @returns A runner that shares successful native help reads and passes other commands through.
+ */
+export function shareNativeHelp(run: ArgsRunner): ArgsRunner {
+  let identity: string | undefined;
+  let pending: ReturnType<ArgsRunner> | undefined;
+
+  return async (binary, args, timeout) => {
+    if (args[0] !== '--help') {
+      return run(binary, args, timeout);
+    }
+
+    if (!pending || identity !== binary.identity) {
+      identity = binary.identity;
+      pending = run(binary, args, timeout);
+    }
+
+    const current = pending;
+    const answer = await current;
+
+    if (current === pending && (answer.kind !== 'exited' || answer.code !== 0)) {
+      pending = undefined;
+    }
+
+    return answer;
+  };
+}
+
+/**
  * Makes the `/help` Probe: `/help` runs once per `agy` build, shared by every slash command the Service runs. A build
  * whose `/help` timed out, failed or ran as a model turn (a real `/help` answers at once, offline) is never asked
  * again (ADR-0003).

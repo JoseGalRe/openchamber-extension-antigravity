@@ -86,15 +86,24 @@ CLI output stays as reported. The panel requests native notifications for failed
 maintenance and updates. They contain only the kind of action and its outcome. The inline result remains available
 if notifications are off.
 
-- **Account:** sign in or out, check quota and credits, and start or stop Remote Control. Before starting, you can
-  name the instance and limit it to the current OS login instead of starting at boot. Check **CLI host** before
-  changing state. **Daemon account** is the identity reported by Remote Control, which can differ from the CLI login.
+- **Account:** sign in or out and check quota and credits on the CLI host.
+- **Maintenance:** preview cleanup or compaction and manage pre-compact backups.
 - **Tools:** manage MCP servers and `agy` plugins, and inspect the models `agy` lists for your account. **Check plugin**
   runs strict validation on an absolute directory, `plugin.json` or ZIP path on the CLI host. Warnings fail the
   check. This checks loader compatibility, not the safety of a plugin's code, and does not install it.
-- **Maintenance:** preview cleanup or compaction and manage pre-compact backups.
-- **Diagnostics:** check the CLI path and version, expand the full latest release notes, update `agy`, and check for a global plugin
-  that takes precedence over the bundled one.
+- **Services:** check **CLI host** before starting, stopping or restarting the shared server. Restart waits up to
+  one minute for active turns. Expand **Remote Control** to see its daemon account (which can differ from the CLI
+  login), name the instance and optionally limit it to this OS login.
+- **Diagnostics:** check whether the CLI supports the shared server, review its path, version and release notes,
+  and see whether a global plugin takes precedence over the bundled one.
+
+While the panel is open, a notice below the tabs announces a newer `agy` release. **Review update** opens
+Diagnostics. Only confirming **Update agy** runs `agy update`. A published version may precede the binary for your
+platform. If the check fails, Diagnostics reports that the latest release could not be verified.
+
+The panel remembers which sections you expand or collapse on this device, across tabs, projects and language
+changes. Hosts without device storage keep these choices until the panel closes. HTTPS links open through
+OpenChamber. Work Status formats reset times in the host language and the service machine's time zone.
 
 ### What happens when you sign in
 
@@ -116,8 +125,9 @@ panel and is omitted from the card. A reported zero remaining means **100% used*
 and it joins the header's rate limits, Work Status, the
 phone and the desktop tray.
 
-The separate **Antigravity** section in Work Status shows the account state and Gemini quota **remaining**.
-Its folded summary contains no account identity. Use **Refresh** to request a new reading.
+The separate **Antigravity** section in Work Status shows Gemini quota **used**, then sign-in and shared server
+status when supported. OpenChamber 2.10.2 does not pass the Usage card's display preference to custom sections.
+The folded summary contains no account identity. Use **Refresh** to request a new reading.
 
 The service prefers `agy usage --json` when `agy --help` lists it. Otherwise it checks `/help` before running
 `agy --print /usage --output-format json`. The panel and card share a reading for up to one minute, including
@@ -137,8 +147,13 @@ The bundled plugin offers **Gemini only** by default. Seeing Claude or GPT in To
 enable those models. See [how the terms apply, including model selection and sign-in](https://github.com/JoseGalRe/openchamber-extension-antigravity/blob/main/docs/terms.md).
 Google has not certified this extension.
 
-- **Only `agy`.** The service never reads `agy`'s or Antigravity's credential files, never calls a Google endpoint and
+- **Account and quota.** The service never reads `agy`'s or Antigravity's credential files, never calls a Google endpoint and
   never changes where `agy` connects. `/usage` spends no tokens and starts no conversation.
+- **Release checks.** When the panel opens and every five minutes while open, the local service compares `agy --version`
+  with the first release in the [public CLI changelog](https://raw.githubusercontent.com/google-antigravity/antigravity-cli/main/CHANGELOG.md).
+  GitHub sees the host's network request, including its IP address. The request sends no credentials, installed
+  version, account or workspace data. The service caches the published version for one hour and failures for five
+  minutes. Work Status and Usage never trigger this check.
 - **No accidental prompts.** `agy` sends a slash command it does not know to the model as a prompt. So the service runs
   `/usage` only on an `agy` whose `/help` lists it, and stops asking an `agy` that answered either command as a model
   turn.

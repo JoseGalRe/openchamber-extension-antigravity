@@ -16,7 +16,7 @@ Provide a complete, trustworthy local management UI for Google Antigravity insid
 
 ## Positioning
 
-`agy` is the only source of truth. Unlike built-in or third-party integrations that read OAuth credentials from disk or call private Google endpoints directly, this extension acts strictly as a local frontend over the official `agy` CLI binary installed by the user.
+`agy` is the only source for account, quota, installed capabilities and service state. The service reads the public CLI changelog on GitHub solely to detect newly published versions. See [Terms and privacy](README.md#terms-and-privacy).
 
 The panel replaces the terminal steps of `agy login --no-browser`, particularly on mobile or remote hosts. The user
 opens the CLI's URL and returns the one-time code to the waiting process. Only `agy` handles the token exchange.
@@ -33,10 +33,12 @@ See [access, privacy and branding](docs/terms.md) for the rationale and limits o
 ## Capabilities and Constraints
 
 - **v1 Panel scope (all included):**
-  - **Account:** sign-in status (`agy login --status`), interactive `--no-browser` sign-in flow (show URL to open/copy, paste authorization code into `agy` stdin without logging or storing it), sign-out (`agy logout`), detailed quota windows (`agy usage --json`), and G1 credits (`/credits` with `remaining_credits` and `upgrade_uri`), and the Remote Control daemon (`agy remote-control status|start|stop`; optional instance name and OS session scope on start; stop asks first; no daemon logs).
+  - **Account:** sign-in status (`agy login --status`), interactive `--no-browser` sign-in flow (show URL to open/copy, paste authorization code into `agy` stdin without logging or storing it), sign-out (`agy logout`), detailed quota windows (`agy usage --json`) and G1 credits (`/credits` with `remaining_credits` and `upgrade_uri`).
   - **Maintenance:** saved conversations (`agy conversations list --sort size|age`), clean and compact with a dry-run preview, and pre-compact backups (restore, delete).
   - **Tools:** `agy` MCP servers (`agy mcp list|enable|disable|remove|add`), `agy` plugins (`agy plugin list --json|enable|disable|install|uninstall|import`), strict local plugin checks (`agy plugin validate --strict --json`), and available models (`agy models`).
-  - **Diagnostics:** resolved `agy` binary path and build/version health, `agy update`, `agy changelog`, and OpenCode plugin status (bundled version and duplicate-install detection).
+  - **Services:** shared server status with confirmed start, stop and restart when idle; Remote Control with daemon account, instance name, OS session scope and confirmed stop. Keep service management inside OpenChamber.
+  - **Diagnostics:** automatic update status, confirmed `agy update`, CLI capabilities, executable path, `agy changelog` and OpenCode plugin status (bundled version and duplicate-install detection). Announce newer releases across tabs.
+  - **Work Status:** put Gemini quota first. Show the percentage used while the host does not expose its display preference. Include sign-in and supported shared server state without account identifiers.
 - **Surfaces:** Panel (narrow rail from 280 px, wide rail, full page, mobile drawer/page) + Work Status section in OpenChamber + existing Usage card (`POST /quota`).
 - **Hard boundaries:**
   - Never read `agy`/Antigravity credentials from disk or call Google endpoints directly.
@@ -46,7 +48,7 @@ See [access, privacy and branding](docs/terms.md) for the rationale and limits o
     Results still in flight belong to the old session. Keep CLI capability checks scoped to the executable build.
   - Every destructive or session-changing action (`logout`, `conversations clean`, `mcp remove`, `plugin uninstall`, etc.) requires inline confirmation (`ConfirmRow`), never modal dialogs.
   - Follow the host language for panel and Work Status labels (English and Spanish). Keep CLI output verbatim.
-  - Show the service machine and Remote Control identity in Account. Keep them out of compact summaries and notifications.
+  - Show the service machine in Account and Services and Remote Control identity in Services. Keep them out of compact summaries and notifications.
   - Node built-ins only (`node:*`) in the service; 100% test coverage threshold via `pnpm ready` (`vp check --no-fmt && pnpm run eslint:check && pnpm run cspell:check && pnpm run zip && vp test --coverage`).
 
 ## Brand Commitments
@@ -65,7 +67,7 @@ See [access, privacy and branding](docs/terms.md) for the rationale and limits o
 
 ## Product Principles
 
-1. **CLI-faithful transparency:** Every state shown and every action triggered maps directly to an official `agy` CLI command—no hidden network calls, no credential scraping.
+1. **CLI-faithful transparency:** Map local state and actions to official `agy` commands. Explain the public release check in the panel and keep credentials with `agy`.
 2. **Safe by default:** Read-only inspection is immediate and cheap; any state-mutating or destructive command is user-initiated and guarded by inline confirmation.
 3. **Host-native ergonomics:** The panel and Work Status section feel native to OpenChamber across narrow rails, full pages, light/dark themes, and mobile touchscreens.
 4. **Resilient to CLI drift:** Gracefully handle missing `agy`, signed-out states, unsupported subcommands, and slow or failing runs without breaking the rest of the panel.

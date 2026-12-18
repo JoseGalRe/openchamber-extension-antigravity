@@ -53,22 +53,74 @@ html[data-oc-surface="page"] #root {
   border-bottom: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
 }
 
+.panel-shell:has(> .update-notice) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.update-notice {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--oc-primary, #5b8def) 36%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--oc-primary, #5b8def) 9%, transparent);
+  font-size: 12px;
+}
+
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oc-primary-text, var(--oc-fg));
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.section-header > .muted {
+  overflow-wrap: anywhere;
+  text-align: end;
+  font-size: 12px;
+}
+
 /* Leave room for the refresh button even with longer translated tab names. */
+@container panel (max-width: 505px) {
+  .panel-header [role="tab"] {
+    padding-inline: 4px;
+  }
+}
+
 @container panel (max-width: 425px) {
   .panel-header [role="tablist"] {
     display: grid;
     flex: 1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   .panel-header [role="tab"] {
+    grid-column: span 2;
     justify-content: center;
     padding-inline: 4px;
+  }
+
+  .panel-header [role="tab"]:nth-child(n + 4) {
+    grid-column: span 3;
   }
 
   .quota-meta {
     flex-wrap: wrap;
     row-gap: 2px;
+  }
+}
+
+@container panel (max-width: 360px) {
+  .panel-header [role="tab"] {
+    grid-column: span 3;
+  }
+
+  .panel-header [role="tab"]:last-child {
+    grid-column: 1 / -1;
   }
 }
 
@@ -240,6 +292,7 @@ html[data-oc-surface="page"] #root {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px 16px;
+    align-content: start;
     align-items: start;
   }
 

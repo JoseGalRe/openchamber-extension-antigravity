@@ -13,7 +13,7 @@ import type { RemoteControlSectionProps } from '../panel.types.ts';
 import type { JSX } from '@solidjs/web';
 
 /**
- * Remote Control section of the Account tab: the daemon's status and instance, a link to the instance in Antigravity,
+ * Remote Control section of the Services tab: the daemon's status and instance, a link to the instance in Antigravity,
  * and starting or (after an inline confirmation) stopping the daemon.
  *
  * @param props Remote Control state and callbacks.
@@ -61,7 +61,12 @@ export function RemoteControlSection(props: RemoteControlSectionProps): JSX.Elem
   }
 
   return (
-    <Section title={t('remote-control.title')} wide={true}>
+    <Section
+      defaultCollapsed={true}
+      id="services.remote"
+      summary={props.remoteControl.value && daemonLabel(props.remoteControl.value.rawStatus)}
+      title={t('remote-control.title')}
+      wide={true}>
       <ResourceView errorTitle={t('remote-control.unavailable')} lines={3} resource={props.remoteControl}>
         {(rc) => (
           <Card>

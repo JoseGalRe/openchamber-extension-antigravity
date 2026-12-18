@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, onCleanup, Show, useContext } from 'soli
 
 import { MAINTENANCE_COMPLETED, MAINTENANCE_FAILED } from '../../locale/locale.messages.ts';
 import { Locale } from '../../locale/locale.ts';
+import { TextLinks } from '../../ui/links.tsx';
 import {
   Button,
   Card,
@@ -85,7 +86,7 @@ function PreviewList(props: PreviewListProps): JSX.Element {
         <For each={props.preview.items.slice(0, PREVIEW_SHOWN)}>
           {(item) => (
             <li class="preview-item">
-              <span class="truncate conversation-title">{conversationTitle(item.title, t)}</span>
+              <span class="truncate conversation-title"><TextLinks text={conversationTitle(item.title, t)} /></span>
 
               <span class="num muted conversation-meta">{`${item.size} · ${item.modified}`}</span>
             </li>
@@ -243,6 +244,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
             />
           </div>
         )}
+        id="maintenance.saved"
         title={t('maintenance.saved.title')}
         wide={true}>
         <ResourceView errorTitle={t('maintenance.saved.unavailable')} lines={4} resource={props.conversations}>
@@ -266,7 +268,9 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                     {(item) => (
                       <div class="item-row conversation-row">
                         <div class="row">
-                          <strong class="truncate conversation-title">{conversationTitle(item().title, t)}</strong>
+                          <strong class="truncate conversation-title">
+                            <TextLinks text={conversationTitle(item().title, t)} />
+                          </strong>
 
                           <span class="num muted conversation-meta">{item().size}</span>
                         </div>
@@ -338,7 +342,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         </ResourceView>
       </Section>
 
-      <Section title={t('maintenance.cleanup.title')}>
+      <Section id="maintenance.cleanup" title={t('maintenance.cleanup.title')}>
         <Card>
           <div class="filter-grid">
             <Select
@@ -431,7 +435,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         </Card>
       </Section>
 
-      <Section title={t('maintenance.compact')}>
+      <Section id="maintenance.compact" title={t('maintenance.compact')}>
         <Card>
           <p class="outcome muted">
             {t('maintenance.compaction.description')}
@@ -492,7 +496,7 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
         </Card>
       </Section>
 
-      <Section title={t('maintenance.backups.title')} wide={true}>
+      <Section id="maintenance.backups" title={t('maintenance.backups.title')} wide={true}>
         <ResourceView errorTitle={t('maintenance.backups.unavailable')} lines={3} resource={props.backups}>
           {(backups) => (
             <Card>
@@ -530,7 +534,9 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
                     {(item) => (
                       <div class="item-row conversation-row">
                         <div class="row">
-                          <strong class="truncate conversation-title">{conversationTitle(item().title, t)}</strong>
+                          <strong class="truncate conversation-title">
+                            <TextLinks text={conversationTitle(item().title, t)} />
+                          </strong>
 
                           <span class="num muted conversation-meta">{item().size}</span>
                         </div>

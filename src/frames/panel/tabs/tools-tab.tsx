@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, onCleanup, Show, useContext } from 'soli
 
 import { MISSING_FIELDS, MISSING_TARGET } from '../../locale/locale.messages.ts';
 import { Locale } from '../../locale/locale.ts';
+import { TextLinks } from '../../ui/links.tsx';
 import {
   Badge,
   Button,
@@ -182,6 +183,8 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
             variant="outline"
           />
         )}
+        id="tools.servers"
+        summary={props.mcpServers.value?.length.toString()}
         title={t('tools.servers.title')}>
         <Show when={isAddingMcp()}>
           <Card>
@@ -259,7 +262,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
                       </div>
 
                       <Show when={server().detail}>
-                        <span class="muted mono item-detail">{server().detail}</span>
+                        {(detail) => <span class="muted mono item-detail"><TextLinks text={detail()} /></span>}
                       </Show>
 
                       <div class="item-footer">
@@ -301,6 +304,9 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
             variant="outline"
           />
         )}
+        defaultCollapsed={true}
+        id="tools.plugins"
+        summary={props.plugins.value?.length.toString()}
         title={t('tools.plugins.title')}>
         <Show when={isCheckingPlugin()}>
           <Card class="plugin-check">
@@ -404,7 +410,7 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
                       </div>
 
                       <Show when={plugin().description}>
-                        {(desc) => <span class="muted item-detail">{desc()}</span>}
+                        {(desc) => <span class="muted item-detail"><TextLinks text={desc()} /></span>}
                       </Show>
 
                       <div class="item-footer">
@@ -436,7 +442,12 @@ export function ToolsTab(props: ToolsTabProps): JSX.Element {
         </ResourceView>
       </Section>
 
-      <Section title={t('tools.models.title')} wide={true}>
+      <Section
+        defaultCollapsed={true}
+        id="tools.models"
+        summary={props.models.value?.length.toString()}
+        title={t('tools.models.title')}
+        wide={true}>
         <ResourceView errorTitle={t('tools.models.unavailable')} lines={3} resource={props.models}>
           {(models) => (
             <Card>

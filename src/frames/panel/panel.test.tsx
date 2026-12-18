@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { t } from '../../openchamber/i18n/i18n.ts';
@@ -14,6 +15,7 @@ import {
 
 import { Panel } from './panel.tsx';
 
+import type { SectionStorage } from '../sections/sections.types.ts';
 import type { MountedView } from '../testing/testing.types.ts';
 import type { PanelHost } from './panel.types.ts';
 import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
@@ -111,6 +113,13 @@ const STATIC: Readonly<Record<string, () => GuestRequestResult>> = {
   '/remote-control': () => {
     return ok({ active: false, instanceName: 'dev-host', logHint: 'journalctl --user', rawStatus: 'inactive' });
   },
+  '/services': () => ok({
+    machine: 'dev-host',
+    server: 'inactive',
+    serverVersion: null,
+    turns: null,
+  }),
+  '/updates': () => ok({ available: false, installed: '1.5.29', published: '1.5.29' }),
 };
 
 /**
@@ -158,6 +167,365 @@ afterEach(() => {
 });
 
 describe('Panel', () => {
+  it('remembers folded sections per device across tab changes, language changes and panel reloads', async () => {
+    const onLocale = vi.fn<NonNullable<PanelHost['onLocale']>>();
+    const host = { ...makeHost(makeService({ '/account': () => ok(accountBody(true)) })), onLocale };
+    const values = new Map<string, boolean>();
+
+    const storage = {
+      get: vi.fn<SectionStorage['get']>((key) => Promise.resolve(values.get(key))),
+      set: vi.fn<SectionStorage['set']>((key, value) => {
+        values.set(key, value === true);
+
+        return Promise.resolve();
+      }),
+    };
+
+    const view = mountView(() => <Panel host={host} storage={storage} />);
+
+    await flush();
+
+    getByRole(view.root, 'button', 'Session').click();
+
+    await flush();
+
+    expect(storage.set).toHaveBeenCalledWith('sections.v1.account.session', true, { scope: 'device' });
+    getByRole(view.root, 'tab', 'Tools').click();
+
+    await flush();
+
+    getByRole(view.root, 'button', 'Plugins').click();
+
+    await flush();
+
+    expect(storage.set).toHaveBeenCalledWith('sections.v1.tools.plugins', false, { scope: 'device' });
+    getByRole(view.root, 'tab', 'Account').click();
+
+    await flush();
+
+    onLocale.mock.calls[0]?.[0]('es');
+
+    await flush();
+
+    expect(getByRole(view.root, 'button', 'Sesión').getAttribute('aria-expanded')).toBe('false');
+    view.dispose();
+
+    const next = mountView(() => <Panel host={host} storage={storage} />);
+
+    await flush();
+
+    expect(getByRole(next.root, 'button', 'Session').getAttribute('aria-expanded')).toBe('false');
+    getByRole(next.root, 'tab', 'Tools').click();
+
+    await flush();
+
+    expect(getByRole(next.root, 'button', 'Plugins').getAttribute('aria-expanded')).toBe('true');
+    expect(storage.get).toHaveBeenCalledWith('sections.v1.tools.plugins', { scope: 'device' });
+    expect(storage.set).toHaveBeenCalledTimes(2);
+
+    next.dispose();
+  });
+
+  it('keeps the last toggle through late device readiness, racing reads and failed writes', async () => {
+    const [storage, setStorage] = createSignal<SectionStorage>();
+    const host = makeHost(makeService({ '/account': () => ok(accountBody(true)) }));
+    const read = deferred<boolean>();
+    const write = deferred<void>();
+    const get = vi.fn<SectionStorage['get']>().mockReturnValue(read.promise);
+    const set = vi.fn<SectionStorage['set']>().mockReturnValueOnce(write.promise).mockRejectedValue(new Error('storage'));
+    const view = mountView(() => <Panel host={host} storage={storage()} />);
+
+    await flush();
+
+    const session = getByRole(view.root, 'button', 'Session');
+
+    session.click();
+
+    await flush();
+
+    setStorage({ get, set });
+
+    await flush();
+
+    expect(set).toHaveBeenCalledWith('sections.v1.account.session', true, { scope: 'device' });
+
+    session.click();
+
+    await flush();
+
+    expect(set).toHaveBeenCalledTimes(1);
+
+    write.resolve();
+
+    await flush();
+
+    expect(set).toHaveBeenLastCalledWith('sections.v1.account.session', false, { scope: 'device' });
+    expect(view.root.textContent).toContain('Could not read or save section preferences');
+
+    const quota = getByRole(view.root, 'button', 'Quota & Credits');
+
+    quota.click();
+
+    await flush();
+
+    read.resolve(false);
+
+    await flush();
+
+    expect(quota.getAttribute('aria-expanded')).toBe('false');
+
+    view.dispose();
+  });
+
+  it('does not schedule more preference writes or report a storage failure after disposal', async () => {
+    const write = Promise.withResolvers<void>();
+    const host = makeHost(makeService({ '/account': () => ok(accountBody(true)) }));
+
+    const storage = {
+      get: vi.fn<SectionStorage['get']>().mockResolvedValue(undefined),
+      set: vi.fn<SectionStorage['set']>().mockReturnValue(write.promise),
+    };
+
+    const { dispose, root } = mountView(() => <Panel host={host} storage={storage} />);
+
+    await flush();
+
+    getByRole(root, 'button', 'Session').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Session').click();
+
+    await flush();
+
+    dispose();
+
+    write.reject(new Error('closed'));
+
+    await flush();
+
+    expect(storage.set).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toBe('');
+  });
+
+  it('opens only HTTPS links in CLI text through the host and reports a rejected open', async () => {
+    const host = makeHost(makeService({
+      '/account': () => ok(accountBody(true)),
+      '/mcp': () => ok({
+        items: [{ detail: 'See https://mcp.example/api. Skip http://localhost:9999', enabled: true, name: 'demo' }],
+      }),
+      '/plugins': () => ok({ items: [{ description: 'See https://docs.example/help', enabled: true, name: 'demo' }] }),
+    }));
+
+    const { dispose, root } = mount(host);
+
+    await flush();
+    getByRole(root, 'tab', 'Tools').click();
+
+    await flush();
+    expect(queryAllByRole(root, 'button', 'http://localhost:9999')).toHaveLength(0);
+    getByRole(root, 'button', 'https://mcp.example/api').click();
+
+    await flush();
+    expect(host.openUrl).toHaveBeenCalledExactlyOnceWith('https://mcp.example/api');
+    getByRole(root, 'button', 'Plugins').click();
+
+    await flush();
+    vi.mocked(host.openUrl).mockRejectedValueOnce(new Error('blocked'));
+    getByRole(root, 'button', 'https://docs.example/help').click();
+
+    await flush();
+    expect(root.textContent).toContain('OpenChamber could not open the link.');
+
+    const opening = Promise.withResolvers<void>();
+
+    vi.mocked(host.openUrl).mockReturnValueOnce(opening.promise);
+    getByRole(root, 'button', 'https://docs.example/help').click();
+    dispose();
+
+    opening.reject(new Error('closed'));
+
+    await flush();
+
+    expect(root.textContent).toBe('');
+  });
+
+  it('checks on mount, reviews a newer version without installing it and stops checking after disposal', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/updates': () => ok({ available: true, installed: '1.5.32', published: '1.6.0' }),
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+
+    expect(root.textContent).toContain('New release: agy 1.6.0. Installed: 1.5.32.');
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Review update').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('CLI capabilities');
+    expect(root.textContent).toContain('1.5.32');
+    expect(root.textContent).toContain('New release: agy 1.6.0.');
+    expect(serviceRequest.mock.calls.some(([request]) => request.method === 'POST')).toBe(false);
+
+    const count = serviceRequest.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(serviceRequest).toHaveBeenCalledTimes(count + 1);
+    dispose();
+
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(serviceRequest).toHaveBeenCalledTimes(count + 1);
+  });
+
+  it('does not report an unknown release as current or advertise missing CLI capabilities', async () => {
+    const { dispose, root } = mount(makeHost(makeService({
+      '/account': () => ok(accountBody(true)),
+      '/services': () => ok({
+        machine: 'old',
+        server: 'unsupported',
+        serverVersion: null,
+        turns: null,
+      }),
+      '/updates': () => ok({ available: false, installed: '1.5.32', published: null }),
+    })));
+
+    await flush();
+
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    expect(root.textContent).not.toContain('Shared server');
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('Could not verify the latest release on GitHub.');
+    expect(root.textContent).toContain('Not supported by this CLI');
+    dispose();
+  });
+
+  it('keeps Remote Control and diagnostics usable if service discovery fails or status is unknown', async () => {
+    const services = vi.fn<() => GuestRequestResult>()
+      .mockReturnValueOnce(ok({
+        machine: 'dev-host',
+        server: 'unknown',
+        serverVersion: null,
+        turns: null,
+      }))
+      .mockReturnValue(refused('Discovery failed'));
+
+    const { dispose, root } = mount(makeHost(makeService({
+      '/account': () => ok(accountBody(true)),
+      '/services': services,
+    })));
+
+    await flush();
+
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('Could not read CLI services.');
+    expect(queryAllByRole(root, 'button', 'Start server')).toHaveLength(0);
+    getByRole(root, 'button', 'Refresh').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('Discovery failed');
+    expect(getByRole(root, 'button', 'Remote Control')).toBeTruthy();
+    getByRole(root, 'tab', 'Diagnostics').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('Discovery failed');
+    expect(root.textContent).toContain('CLI updates');
+
+    dispose();
+  });
+
+  it('confirms start, restart and stop, refreshes state and ignores actions after the panel closes', async () => {
+    const pending = deferred<GuestRequestResult>();
+
+    let isActive = false;
+
+    const serviceRequest = makeService({
+      '/account': () => ok(accountBody(true)),
+      '/services': () => ok({
+        machine: 'dev-host',
+        server: isActive ? 'active' : 'inactive',
+        serverVersion: '1.6.0',
+        turns: 0,
+      }),
+      '/services/server': (request) => {
+        if (request.body === '{"action":"restart"}') {
+          return refused('Server busy');
+        }
+
+        if (isActive) {
+          return pending.promise;
+        }
+
+        isActive = true;
+
+        return ok({ message: 'Server started.', ok: true });
+      },
+    });
+
+    const { dispose, root } = mount(makeHost(serviceRequest));
+
+    await flush();
+
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('dev-host');
+
+    getByRole(root, 'button', 'Start server').click();
+
+    await flush();
+
+    getByRole(getByRole(root, 'alert'), 'button', 'Cancel').click();
+
+    await flush();
+
+    expect(isActive).toBe(false);
+
+    async function confirmServer(action: string): Promise<void> {
+      getByRole(root, 'button', action).click();
+      await flush();
+
+      getByRole(getByRole(root, 'alert'), 'button', action).click();
+      await flush();
+    }
+
+    await confirmServer('Start server');
+    expect(root.textContent).toContain('Server started.');
+    expect(root.textContent).toContain('Active turns');
+    await confirmServer('Restart when idle');
+    expect(root.textContent).toContain('Server busy');
+    await confirmServer('Stop server');
+
+    const calls = serviceRequest.mock.calls.length;
+
+    dispose();
+    pending.resolve(ok({ message: 'Stopped.', ok: true }));
+
+    await flush();
+
+    expect(serviceRequest).toHaveBeenCalledTimes(calls);
+  });
+
   it('keeps account data, unknown windows and sign-in actions local to their host', async () => {
     const signedIn = accountBody(true);
 
@@ -221,7 +589,20 @@ describe('Panel', () => {
     const { dispose, root } = mount({ ...makeHost(serviceRequest), onLocale });
 
     await flush();
+
     expect(root.textContent).toContain('agy failed on /usage: CLI: {{label}}');
+    onLocale.mock.calls[0]?.[0]('es');
+
+    await flush();
+
+    expect(root.textContent).toContain('Falló /usage en agy: CLI: {{label}}');
+    onLocale.mock.calls[0]?.[0]('en');
+
+    await flush();
+
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
     expect(root.textContent).toContain('Could not read the daemon status: ENOENT');
 
     const calls = serviceRequest.mock.calls.length;
@@ -229,7 +610,6 @@ describe('Panel', () => {
     onLocale.mock.calls[0]?.[0]('es');
     await flush();
 
-    expect(root.textContent).toContain('Falló /usage en agy: CLI: {{label}}');
     expect(root.textContent).toContain('No se pudo consultar el estado del servicio: ENOENT');
     expect(serviceRequest).toHaveBeenCalledTimes(calls);
 
@@ -273,6 +653,14 @@ describe('Panel', () => {
 
     await flush();
 
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Remote Control').click();
+
+    await flush();
+
     expect(root.textContent).toContain('The local service answered with something unexpected.');
 
     const language = onLocale.mock.calls[0]?.[0];
@@ -281,6 +669,10 @@ describe('Panel', () => {
     await flush();
 
     expect(root.textContent).toContain('El servicio local devolvió una respuesta inesperada.');
+
+    getByRole(root, 'tab', 'Cuenta').click();
+
+    await flush();
 
     getByRole(root, 'button', 'Iniciar sesión con Google').click();
     await flush();
@@ -319,8 +711,12 @@ describe('Panel', () => {
     await flush();
 
     expect(root.textContent).toContain('CLI unavailable on host');
-    expect(root.textContent).toContain(label);
     expect(getByRole(root, 'button', 'Iniciar sesión con Google')).toBeTruthy();
+    getByRole(root, 'tab', 'Servicios').click();
+
+    await flush();
+
+    expect(root.textContent).toContain(label);
 
     dispose();
   });
@@ -341,6 +737,10 @@ describe('Panel', () => {
     await flush();
 
     getByRole(root, 'tab', 'Tools').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Plugins').click();
 
     await flush();
     await typeInto(getByLabelText(root, 'Plugin to install'), 'draft');
@@ -421,6 +821,10 @@ describe('Panel', () => {
     await flush();
 
     expect(root.textContent).toContain('https://accounts.google.com/auth');
+    getByRole(root, 'button', 'https://accounts.google.com/auth').click();
+
+    await flush();
+    expect(host.openUrl).toHaveBeenCalledExactlyOnceWith('https://accounts.google.com/auth');
 
     getByRole(root, 'button', 'Open sign-in URL').click();
     getByRole(root, 'button', 'Copy URL').click();
@@ -458,7 +862,7 @@ describe('Panel', () => {
 
     expect(getByRole(root, 'status', 'Done: Signed in to Antigravity.')).toBeTruthy();
     expect(root.textContent).toContain('dev@example.com');
-    expect(root.textContent).toContain('signed-in-host');
+    expect(root.textContent).not.toContain('signed-in-host');
     expect(queryAllByRole(root, 'textbox', 'Authorization code')).toHaveLength(0);
 
     getByRole(root, 'button', 'Manage G1 credits').click();
@@ -466,6 +870,19 @@ describe('Panel', () => {
     await flush();
 
     expect(host.openUrl).toHaveBeenCalledWith('https://antigravity.google/g1-upgrade');
+
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Remote Control').click();
+
+    await flush();
+
+    expect(root.textContent).toContain('signed-in-host');
+    getByRole(root, 'tab', 'Account').click();
+
+    await flush();
 
     getByRole(root, 'button', 'Sign out').click();
 
@@ -631,7 +1048,7 @@ describe('Panel', () => {
     unsafe.dispose();
   });
 
-  it('reads Remote Control with the Account tab, acts on the daemon, and opens its instance', async () => {
+  it('reads Remote Control in Services, acts on the daemon, and opens its instance', async () => {
     let isActive = true;
 
     const serviceRequest = makeService({
@@ -656,6 +1073,14 @@ describe('Panel', () => {
 
     const host = makeHost(serviceRequest);
     const { dispose, root } = mount(host);
+
+    await flush();
+
+    getByRole(root, 'tab', 'Services').click();
+
+    await flush();
+
+    getByRole(root, 'button', 'Remote Control').click();
 
     await flush();
 
@@ -846,9 +1271,17 @@ describe('Panel', () => {
     getByRole(root, 'tab', 'Tools').click();
     await flush();
 
+    getByRole(root, 'button', 'Plugins').click();
+    getByRole(root, 'button', 'Available Models').click();
+    await flush();
     expect(root.textContent).toContain('Gemini 4 Neon');
     expect(getByRole(root, 'switch', 'fs').getAttribute('aria-checked')).toBe('true');
 
+    getByRole(root, 'button', 'MCP Servers').click();
+    await flush();
+    expect(queryAllByRole(root, 'button', 'Add server')).toHaveLength(0);
+    getByRole(root, 'button', 'MCP Servers').click();
+    await flush();
     getByRole(root, 'button', 'Add server').click();
     await flush();
 
@@ -995,6 +1428,11 @@ describe('Panel', () => {
     expect(root.textContent).toContain('Service down');
 
     getByRole(root, 'tab', 'Tools').click();
+    await flush();
+
+    getByRole(root, 'button', 'Plugins').click();
+    getByRole(root, 'button', 'Available Models').click();
+
     await flush();
 
     expect(root.textContent).toContain('Plugins unavailable');

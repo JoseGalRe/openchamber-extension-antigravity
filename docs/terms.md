@@ -85,6 +85,11 @@ Google documents the CLI flow but does not explicitly approve this particular re
 
 ## Quota, models and data
 
+Device preferences contain only booleans indicating whether individual sections are collapsed.
+
+The panel checks for new CLI releases automatically. See [Release checks](../README.md#terms-and-privacy) for the
+public GitHub request, its timing and what it sends. Installing an update requires confirmation and uses `agy update`.
+
 The service uses the [CLI's scripting interface](https://antigravity.google/docs/cli/reference/) for quota and
 management. Listing a model or showing its quota does not select it. The bundled plugin defaults to Gemini.
 A [November forum reply](https://discuss.ai.google.dev/t/197131/3) limited general ACP clients to Gemini, while

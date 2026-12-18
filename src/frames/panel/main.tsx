@@ -1,6 +1,7 @@
 import { connectHost } from '@openchamber/sdk';
 import { applyHostReady } from '@openchamber/sdk/ui';
 import { render } from '@solidjs/web';
+import { createSignal } from 'solid-js';
 
 import { Panel } from './panel.tsx';
 
@@ -11,9 +12,11 @@ if (root === null) {
 }
 
 const host = connectHost();
+const [storage, setStorage] = createSignal<typeof host.storage>();
 
 host.onReady((ready) => {
   applyHostReady(ready, document.documentElement);
+  setStorage(ready.features?.deviceStorage ? host.storage : undefined);
 });
 
-render(() => <Panel host={host} />, root);
+render(() => <Panel host={host} storage={storage()} />, root);

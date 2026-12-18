@@ -3,6 +3,27 @@
 What was checked in the OpenChamber source or by running the real binaries, with the version and date of each check.
 Recheck a fact before relying on it after an upgrade, and add what you verify here.
 
+## OpenChamber 2.10.2 and agy 1.6.0 (2026-12-18)
+
+- Native Work Status header buttons accept only `kind`, `id`, `label` and optional `disabled`. The SDK's
+  `guestStatusViewSchema` rejects `icon` and `tooltip`. The web host uses `label` for the visible text, tooltip
+  and accessible name (`StatusHeaderControls`). The refresh button uses `↻` for all three. The fallback frame
+  can render `RefreshIcon` with a separate localized label.
+- The SDK documents browser-profile storage via `host.storage` with `scope: 'device'` when
+  `features.deviceStorage` is true (`API.md` lines 317–321).
+- The installed web host passes `locale`, `directory` and `sessionId` to the custom Work Status source. SDK
+  `onSettings` exposes extension settings. Neither exposes the Usage card's `displayMode`.
+- `agy --help` lists `server`. `agy help server` lists `status`, `start`, `stop`, `restart` and `run`.
+  `agy server restart --help` offers `--wait` and `--force`.
+  The extension limits `--wait` to one minute and never forces a restart. `agy server status` returned
+  `Status: inactive` with exit code 0. Active status, server version and turn count formats are provisional:
+  tests use synthetic output. No real server was started or stopped.
+- `agy conversations list --help` exposes sorting and a limit, without a live status filter.
+- `agy update --help` and `agy help update` returned `Usage of update:` and exit code 2 without a check-only
+  option. The first release heading in the public CLI changelog was `## 1.6.0`. The built service returned
+  `installed: "1.6.0"`, `published: "1.6.0"`, `available: false` at `/updates`, an inactive server at `/services`
+  and four rows including the server at `/status?locale=es`.
+
 ## OpenChamber 2.10.2 and agy 1.5.32 (2026-12-16)
 
 - SDK 2.10.2 accepts the extension manifest with scalar `opencodePlugin.options`, `notify` and both `entry` and

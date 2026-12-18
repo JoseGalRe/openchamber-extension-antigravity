@@ -2,7 +2,8 @@ import * as z from 'zod/mini';
 
 import { t } from '../../openchamber/i18n/i18n.ts';
 import { firstNonEmptyLine } from '../cli/cli.ts';
-import { runSlashCommand } from '../usage/usage.ts';
+import { createReleaseReader } from '../updates/updates.ts';
+import { parseSubcommands, runSlashCommand } from '../usage/usage.ts';
 
 import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun, AgyRunExited } from '../cli/cli.types.ts';
 import type { UsageReading } from '../usage/usage.types.ts';
@@ -28,6 +29,7 @@ import type {
   PluginItem,
   PluginListEntry,
   RemoteControlStatus,
+  ServicesSnapshot,
   SwrCached,
   SwrEntry,
   SwrLoad,
@@ -719,6 +721,7 @@ export function parseVersionOutput(stdout: string): null | string {
  */
 export function createAgyClient(options: AgyClientOptions): AgyClient {
   const now = options.now ?? Date.now;
+  const readRelease = createReleaseReader();
   const conversationsCaches = new Map<string, SwrEntry<ConversationsSnapshot>>();
 
   let activeLogin: AgyLoginHandle | null = null;
@@ -775,11 +778,12 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     command: readonly string[],
     args: readonly string[] = [],
     timeoutMs: number = COMMAND_TIMEOUT_MS,
+    checkedBinary?: AgyBinary,
   ): Promise<CommandActionResult> {
     invalidate();
 
     try {
-      const binary = await options.locate();
+      const binary = checkedBinary ?? await options.locate();
 
       if (!binary) {
         return { message: MISSING_AGY_MESSAGE, ok: false };
@@ -925,6 +929,38 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
       : { fallback: REMOTE_CONTROL_UNAVAILABLE, ok: false };
   }
 
+  async function loadServices(binary: AgyBinary | null): Promise<SwrLoad<null | ServicesSnapshot>> {
+    if (!binary) {
+      return { isUncached: true, ok: true, value: null };
+    }
+
+    const help = await options.runArgs(binary, ['--help'], 3000);
+
+    if (!isSuccess(help)) {
+      return { fallback: null, isFallbackPreferred: true, ok: false };
+    }
+
+    const supported = parseSubcommands(`${help.stdout}\n${help.stderr}`).includes('server');
+    const run = supported && await options.runArgs(binary, ['server', 'status'], 8000);
+    const output = run && isSuccess(run) ? run.stdout : '';
+    const status = /^Status:[ \t]*(active|running|inactive)[ \t]*$/im.exec(output)?.[1]?.toLowerCase();
+    const turns = /^Active turns:[ \t]*(\d{1,8})[ \t]*$/im.exec(output);
+
+    let server: ServicesSnapshot['server'] = supported ? 'unknown' : 'unsupported';
+
+    if (status) {
+      server = status === 'inactive' ? 'inactive' : 'active';
+    }
+
+    const value: ServicesSnapshot = {
+      server,
+      serverVersion: /^Server version:[ \t]*(\d{1,9}\.\d{1,9}\.\d{1,9})[ \t]*$/im.exec(output)?.[1] ?? null,
+      turns: turns ? Number(turns[1]) : null,
+    };
+
+    return { isUncached: value.server === 'unknown', ok: true, value };
+  }
+
   async function loadDiagnostics(): Promise<SwrLoad<DiagnosticsSnapshot>> {
     const [binary, globalPlugin] = await Promise.all([options.locate(), options.checkGlobalPlugin()]);
 
@@ -965,6 +1001,7 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
   const accountCache = createSwrEntry(now, SHORT_CACHE_TTL_MS, loadAccount);
   const modelsCache = createSwrEntry(now, LONG_CACHE_TTL_MS, () => loadOutput(['models'], parseModelsOutput, []));
   const remoteControlCache = createSwrEntry(now, SHORT_CACHE_TTL_MS, loadRemoteControl);
+  const servicesCache = createSwrEntry(now, SHORT_CACHE_TTL_MS, async () => loadServices(await options.locate()));
   const mcpCache = createSwrEntry(now, SHORT_CACHE_TTL_MS, () => loadOutput(['mcp', 'list'], parseMcpListOutput, []));
 
   const pluginsCache = createSwrEntry(now, SHORT_CACHE_TTL_MS, () => {
@@ -981,6 +1018,7 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     accountCache.invalidate();
     modelsCache.invalidate();
     remoteControlCache.invalidate();
+    servicesCache.invalidate();
     options.usage.invalidate();
   }
 
@@ -1116,6 +1154,16 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
     getAccount,
     getDiagnostics: diagnosticsCache.get,
     getRemoteControl: remoteControlCache.get,
+    getServices: servicesCache.get,
+    getUpdate: async () => {
+      const binary = await options.locate();
+      const run = binary && await options.runArgs(binary, ['--version'], 3000);
+      const installed = run && isSuccess(run) ? /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.exec(run.stdout.trim())?.[0] ?? null : null;
+      const published = installed && await readRelease();
+      const isAvailable = Boolean(installed && published && published.localeCompare(installed, 'en', { numeric: true }) > 0);
+
+      return { available: isAvailable, installed, published };
+    },
     importPlugins: (source) => {
       return runAction(pluginsCache.invalidate, ['plugin', 'import', source]);
     },
@@ -1154,6 +1202,19 @@ export function createAgyClient(options: AgyClientOptions): AgyClient {
       }
 
       return runAction(remoteControlCache.invalidate, ['remote-control', input.action], args);
+    },
+    setServer: async (action) => {
+      const binary = await options.locate();
+      const services = loadedValue(await loadServices(binary));
+      const expected = action === 'start' ? 'inactive' : 'active';
+
+      if (!binary || services?.server !== expected) {
+        return { message: t('services.unavailable'), ok: false };
+      }
+
+      const args = action === 'restart' ? ['--wait'] : [];
+
+      return runAction(servicesCache.invalidate, ['server', action], args, LONG_COMMAND_TIMEOUT_MS, binary);
     },
     startLogin,
     submitLoginCode,

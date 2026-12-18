@@ -5,7 +5,7 @@
     "confirm-sign-out": "¿Borrar las credenciales de agy guardadas en este equipo?",
     "install-cli": "Instala la CLI oficial de agy en PATH o ~/.local/bin y actualiza la vista para gestionar tu cuenta.",
     "not-signed-in": "Sin sesión",
-    "privacy": "La extensión no llama a Google ni lee tus credenciales. Todo pasa por la CLI oficial de agy en este equipo.",
+    "privacy": "Solo agy se conecta a Google y lee tus credenciales. La extensión consulta el historial público de la CLI en GitHub para detectar actualizaciones.",
     "session": "Sesión",
     "sign-in": {
       "cancel": "Cancelar inicio de sesión",
@@ -47,6 +47,7 @@
     "timeout": "Se agotó el tiempo de espera de agy {{action}}."
   },
   "common": {
+    "preferences-failed": "No se pudieron leer o guardar las preferencias de las secciones en este dispositivo.",
     "cancel": "Cancelar",
     "done": "Listo: ",
     "error": "Error: ",
@@ -222,6 +223,24 @@
     "unavailable": "Servicio no disponible",
     "unreachable": "No se pudo conectar con el servicio local."
   },
+  "services": {
+    "active": "Activo",
+    "available": "Disponible",
+    "capabilities": "Compatibilidad de la CLI",
+    "confirm-restart": "¿Esperar hasta un minuto a que terminen los turnos activos antes de reiniciar el servidor compartido?",
+    "confirm-start": "¿Iniciar el servidor compartido en el equipo de la CLI?",
+    "confirm-stop": "¿Detener el servidor compartido? Se pueden interrumpir turnos activos en otras terminales.",
+    "inactive": "Inactivo",
+    "invalid": "Acción de servidor compartido no válida.",
+    "restart": "Reiniciar al terminar",
+    "server": "Servidor compartido",
+    "start": "Iniciar servidor",
+    "stop": "Detener servidor",
+    "turns": "Turnos activos",
+    "unavailable": "No se pudieron consultar los servicios de la CLI.",
+    "unsupported": "Esta CLI no lo admite",
+    "version": "Versión del servidor"
+  },
   "status": {
     "cli-missing": "Falta la CLI",
     "connected": "Conectado",
@@ -233,7 +252,17 @@
     "account": "Cuenta",
     "diagnostics": "Diagnóstico",
     "maintenance": "Mantenimiento",
+    "services": "Servicios",
     "tools": "Herramientas"
+  },
+  "updates": {
+    "available": "Nueva versión: agy {{published}}. Instalada: {{installed}}.",
+    "checking": "Buscando actualizaciones…",
+    "current": "No hay una versión publicada más reciente",
+    "published": "Nueva versión: agy {{published}}.",
+    "review": "Revisar actualización",
+    "title": "Actualizaciones de la CLI",
+    "unknown": "No se pudo verificar la última versión en GitHub."
   },
   "tools": {
     "models": {

@@ -5,7 +5,7 @@
     "confirm-sign-out": "Clear saved agy credentials on this machine?",
     "install-cli": "Install the official agy CLI (on PATH or ~/.local/bin) and refresh to manage your account.",
     "not-signed-in": "Not signed in",
-    "privacy": "This extension never calls Google and never reads your credentials: everything runs through the official agy CLI on this machine.",
+    "privacy": "Only agy connects to Google and reads your credentials. The extension checks the public CLI changelog on GitHub for updates.",
     "session": "Session",
     "sign-in": {
       "cancel": "Cancel sign-in",
@@ -47,6 +47,7 @@
     "timeout": "agy {{action}} timed out."
   },
   "common": {
+    "preferences-failed": "Could not read or save section preferences on this device.",
     "cancel": "Cancel",
     "done": "Done: ",
     "error": "Error: ",
@@ -222,6 +223,24 @@
     "unavailable": "Service unavailable",
     "unreachable": "Could not reach the local service."
   },
+  "services": {
+    "active": "Running",
+    "available": "Available",
+    "capabilities": "CLI capabilities",
+    "confirm-restart": "Wait up to a minute for active turns to finish before restarting the shared server?",
+    "confirm-start": "Start the shared server on the CLI host?",
+    "confirm-stop": "Stop the shared server? This can interrupt active turns in other terminals.",
+    "inactive": "Inactive",
+    "invalid": "Invalid shared server action.",
+    "restart": "Restart when idle",
+    "server": "Shared server",
+    "start": "Start server",
+    "stop": "Stop server",
+    "turns": "Active turns",
+    "unavailable": "Could not read CLI services.",
+    "unsupported": "Not supported by this CLI",
+    "version": "Server version"
+  },
   "status": {
     "cli-missing": "CLI missing",
     "connected": "Connected",
@@ -233,7 +252,17 @@
     "account": "Account",
     "diagnostics": "Diagnostics",
     "maintenance": "Maintenance",
+    "services": "Services",
     "tools": "Tools"
+  },
+  "updates": {
+    "available": "New release: agy {{published}}. Installed: {{installed}}.",
+    "checking": "Checking for updates…",
+    "current": "No newer release listed",
+    "published": "New release: agy {{published}}.",
+    "review": "Review update",
+    "title": "CLI updates",
+    "unknown": "Could not verify the latest release on GitHub."
   },
   "tools": {
     "models": {

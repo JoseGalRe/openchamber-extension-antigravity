@@ -3,6 +3,47 @@ import type { AgyBinary, AgyLoginHandle, AgyLoginState, AgyRun } from '../cli/cl
 import type { HelpProbe, PrintRunner, UsageReader, UsageReading } from '../usage/usage.types.ts';
 
 /**
+ * CLI support and public status fields for the shared server.
+ */
+export type ServicesSnapshot = {
+  /**
+   * A missing subcommand differs from an unreadable status.
+   */
+  readonly server: 'active' | 'inactive' | 'unknown' | 'unsupported';
+  /**
+   * Server version, only when explicitly reported by the server.
+   */
+  readonly serverVersion: null | string;
+  /**
+   * Number of active turns, never conversation titles or IDs.
+   */
+  readonly turns: null | number;
+};
+
+/**
+ * Supported actions on the local shared CLI server. Restart always waits for active turns.
+ */
+export type ServerAction = 'restart' | 'start' | 'stop';
+
+/**
+ * A comparison between an installed CLI and the published changelog.
+ */
+export type UpdateSnapshot = {
+  /**
+   * True only for a verified newer release.
+   */
+  readonly available: boolean;
+  /**
+   * Installed stable version, if known.
+   */
+  readonly installed: null | string;
+  /**
+   * Latest stable release heading, if verified.
+   */
+  readonly published: null | string;
+};
+
+/**
  * Authentication status reported by `agy login --status`.
  */
 export type AuthStatus = {
@@ -657,6 +698,24 @@ export type AgyClient = {
    */
   readonly getRemoteControl: (fresh?: boolean) => Promise<RemoteControlStatus>;
   /**
+   * Checks shared server support and reads its status when available.
+   *
+   * @param fresh Skip cached status.
+   *
+   * @example await client.getServices(true);
+   *
+   * @returns The status or null when the CLI could not be inspected.
+   */
+  readonly getServices: (fresh?: boolean) => Promise<null | ServicesSnapshot>;
+  /**
+   * Checks for a published CLI update without installing anything.
+   *
+   * @example await client.getUpdate();
+   *
+   * @returns The comparison, including unknown versions.
+   */
+  readonly getUpdate: () => Promise<UpdateSnapshot>;
+  /**
    * Imports plugins from `claude` or `gemini`.
    *
    * @param source Source CLI name.
@@ -823,6 +882,16 @@ export type AgyClient = {
    * @returns Outcome of `agy remote-control <action>`.
    */
   readonly setRemoteControl: (input: RemoteControlAction) => Promise<CommandActionResult>;
+  /**
+   * Runs a shared server action after checking the installed build.
+   *
+   * @param action Native server action.
+   *
+   * @example await client.setServer('start');
+   *
+   * @returns The action outcome.
+   */
+  readonly setServer: (action: ServerAction) => Promise<CommandActionResult>;
   /**
    * Starts an interactive `agy login --no-browser` session and waits for the sign-in URL.
    *

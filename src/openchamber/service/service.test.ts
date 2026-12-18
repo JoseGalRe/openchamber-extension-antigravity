@@ -155,6 +155,12 @@ function mockClient(): AgyClient {
       })),
     getRemoteControl: vi.fn<AgyClient['getRemoteControl']>(() =>
       Promise.resolve({ active: false, instanceName: '', logHint: '', rawStatus: 'inactive' })),
+    getServices: vi.fn<AgyClient['getServices']>(() => Promise.resolve({
+      server: 'inactive',
+      serverVersion: null,
+      turns: null,
+    })),
+    getUpdate: vi.fn<AgyClient['getUpdate']>(() => Promise.resolve({ available: false, installed: '1.6.0', published: null })),
     importPlugins: vi.fn<AgyClient['importPlugins']>(() => Promise.resolve(okAction)),
     installPlugin: vi.fn<AgyClient['installPlugin']>(() => Promise.resolve(okAction)),
     listCompactBackups: vi.fn<AgyClient['listCompactBackups']>(() => Promise.resolve(okPreview)),
@@ -169,6 +175,7 @@ function mockClient(): AgyClient {
     removeMcpServer: vi.fn<AgyClient['removeMcpServer']>(() => Promise.resolve(okAction)),
     runUpdate: vi.fn<AgyClient['runUpdate']>(() => Promise.resolve(okAction)),
     setRemoteControl: vi.fn<AgyClient['setRemoteControl']>(() => Promise.resolve(okAction)),
+    setServer: vi.fn<AgyClient['setServer']>(() => Promise.resolve(okAction)),
     startLogin: vi.fn<AgyClient['startLogin']>(() => Promise.resolve({ state: 'awaiting-code', url: 'https://a.b' })),
     submitLoginCode: vi.fn<AgyClient['submitLoginCode']>(() => Promise.resolve({ state: 'succeeded' })),
     toggleMcpServer: vi.fn<AgyClient['toggleMcpServer']>(() => Promise.resolve(okAction)),
@@ -518,9 +525,16 @@ describe('createService', () => {
     const response = await call('/status?locale=es');
     const view = guestStatusViewSchema.parse(await response.json());
 
-    expect(view.summary).toContain('5h 5%');
-    expect(view.rows[1]).toMatchObject({ badge: { tone: 'warning' }, content: { value: 5 } });
-    expect(view.rows[2]).toMatchObject({ id: 'gemini-weekly' });
+    expect(view.summary).toContain('5h 95%');
+    expect(view.rows[0]).toMatchObject({ content: { value: 95 } });
+
+    expect(view.rows[0]).toMatchObject({
+      tooltip: new Date('2026-12-25T00:00:00Z').toLocaleString('es', { dateStyle: 'full', timeStyle: 'long' }),
+    });
+
+    expect(view.rows[1]).toMatchObject({ id: 'gemini-weekly' });
+    expect(view.rows[2]).toMatchObject({ id: 'account' });
+    expect(view.rows[3]).toMatchObject({ id: 'server', value: spanish.services.inactive });
     expect(JSON.stringify(view)).not.toContain('private@example.com');
 
     const account = await call('/account');
@@ -553,6 +567,8 @@ describe('createService', () => {
       '/models',
       '/plugins',
       '/remote-control',
+      '/services',
+      '/updates',
     ];
 
     for (const path of getPaths) {
@@ -581,6 +597,7 @@ describe('createService', () => {
       ['/remote-control', { action: 'start' }],
       ['/remote-control', { action: 'start', name: '  Work laptop  ', session: true }],
       ['/remote-control', { action: 'stop' }],
+      ['/services/server', { action: 'restart' }],
       ['/mcp/add', { name: 'fs', target: 'npx', type: 'stdio' }],
       ['/mcp/add', { args: ['-y', '@modelcontextprotocol/server-filesystem'], name: 'fs', target: 'npx', type: 'stdio' }],
       ['/mcp/toggle', { enabled: true, name: 'fs' }],
@@ -600,6 +617,15 @@ describe('createService', () => {
     }
 
     expect(client.setRemoteControl).toHaveBeenCalledWith({ action: 'start', name: 'Work laptop', session: true });
+    expect(client.setServer).toHaveBeenCalledExactlyOnceWith('restart');
+
+    vi.mocked(client.getServices).mockResolvedValueOnce(null);
+
+    const missing = await call('/services?fresh=1');
+
+    expect(missing.status).toBe(502);
+
+    await expect(missing.json()).resolves.toEqual({ error: 'AGY_FAILED', message: 'Could not read CLI services.' });
     expect(client.validatePlugin).toHaveBeenCalledExactlyOnceWith('/work/my plugin.zip');
 
     const invalidPosts = [
@@ -665,6 +691,8 @@ describe('createService', () => {
       ['/remote-control', { action: 'start', session: 'yes' }],
       ['/remote-control', { action: 'stop', name: 'host' }],
       ['/remote-control', { action: 'stop', session: true }],
+      ['/services/server', { action: 'restart', force: true }],
+      ['/services/server', { action: 'run' }],
       ['/plugins/uninstall', { name: '-x' }],
       ['/plugins/toggle', { enabled: true, name: 'a\tb' }],
     ];

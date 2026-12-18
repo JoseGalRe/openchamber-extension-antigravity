@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { t } from '../../openchamber/i18n/i18n.ts';
 import { findAgy, runAgy, runAgyArgs } from '../cli/cli.ts';
@@ -15,6 +15,7 @@ import {
   parseSubcommands,
   READING_TTL_MS,
   RUN_TIMEOUT_MS,
+  shareNativeHelp,
 } from './usage.ts';
 
 import type { AgyBinary, AgyRun } from '../cli/cli.types.ts';
@@ -318,6 +319,26 @@ function scriptedNative(answers: Record<string, AgyRun[]>) {
 }
 
 describe('parseSubcommands', () => {
+  it('shares successful native help per executable while retrying failures and passing other commands through', async () => {
+    const run = vi.fn<Parameters<typeof shareNativeHelp>[0]>()
+      .mockResolvedValueOnce({ kind: 'failed', message: 'missing' })
+      .mockResolvedValueOnce({ code: 1, kind: 'exited', stderr: '', stdout: '' })
+      .mockResolvedValue({ code: 0, kind: 'exited', stderr: '', stdout: 'help' });
+    const shared = shareNativeHelp(run);
+
+    await shared(BINARY, ['--help'], 3000);
+    await shared(BINARY, ['--help'], 3000);
+    await Promise.all([shared(BINARY, ['--help'], 3000), shared(BINARY, ['--help'], 3000)]);
+    await shared(BINARY, ['--help'], 3000);
+
+    expect(run).toHaveBeenCalledTimes(3);
+
+    await shared({ ...BINARY, identity: 'new' }, ['--help'], 3000);
+    await shared(BINARY, ['--version'], 3000);
+
+    expect(run).toHaveBeenCalledTimes(5);
+  });
+
   it('lists the indented names of the Available subcommands block only', () => {
     const help = [
       'Usage: agy [options]',

@@ -12,6 +12,9 @@ import { children, createEffect, createSignal, For, onCleanup, onSettled, Show, 
 
 import { messageText } from '../../openchamber/i18n/i18n.ts';
 import { Locale } from '../locale/locale.ts';
+import { Sections } from '../sections/sections.ts';
+
+import { TextLinks } from './links.tsx';
 
 import type {
   ActionButtonProps,
@@ -323,9 +326,21 @@ export function IconButton(props: IconButtonProps): JSX.Element {
  * @returns Rendered section.
  */
 export function Section(props: SectionProps): JSX.Element {
-  const [isCollapsed, setCollapsed] = createSignal(untrack(() => Boolean(props.defaultCollapsed)));
+  const preferences = useContext(Sections);
+  const id = untrack(() => props.id);
+  const [local, setLocal] = createSignal(untrack(() => Boolean(props.defaultCollapsed)));
+  const isCollapsed = () => preferences?.get(id) ?? local();
 
   const action = children(() => props.action);
+
+  preferences?.load(id);
+
+  function toggle(): void {
+    const isNextCollapsed = !isCollapsed();
+
+    setLocal(isNextCollapsed);
+    preferences?.set(id, isNextCollapsed);
+  }
 
   return (
     <section class={props.wide ? 'section section-wide' : 'section'}>
@@ -333,14 +348,18 @@ export function Section(props: SectionProps): JSX.Element {
         <button
           aria-expanded={isCollapsed() ? 'false' : 'true'}
           class="section-toggle"
-          onClick={() => setCollapsed(!isCollapsed())}
+          onClick={() => toggle()}
           type="button">
           <ChevronIcon />
 
           <span>{props.title}</span>
         </button>
 
-        {action()}
+        <Show fallback={action()} when={isCollapsed()}>
+          <Show when={props.summary}>
+            {(summary) => <span class="muted">{summary()}</span>}
+          </Show>
+        </Show>
       </div>
 
       <Show when={!isCollapsed()}>
@@ -437,7 +456,7 @@ export function FieldRow(props: FieldRowProps): JSX.Element {
     <div class="field-row">
       <span class="field-label">{props.label}</span>
 
-      <span class={props.mono ? 'field-value mono' : 'field-value'}>{props.value}</span>
+      <span class={props.mono ? 'field-value mono' : 'field-value'}><TextLinks text={props.value} /></span>
     </div>
   );
 }
@@ -476,7 +495,7 @@ export function Outcome(props: OutcomeProps): JSX.Element {
         <p class={feedback().ok ? 'outcome success-text' : 'outcome error-text'} role={feedback().ok ? 'status' : 'alert'}>
           <strong>{feedback().ok ? t('common.done') : t('common.error')}</strong>
 
-          {messageText(feedback().text, t)}
+          <TextLinks text={messageText(feedback().text, t)} />
         </p>
       )}
     </Show>

@@ -1,7 +1,23 @@
 import type { FrameMessage } from '../locale/locale.types.ts';
+import type { HostClient } from '@openchamber/sdk';
 import type { ButtonProps, TextFieldProps } from '@openchamber/sdk/ui';
 import type { JSX } from '@solidjs/web';
 import type { Accessor } from 'solid-js';
+
+/**
+ * The host's link handler, scoped to one panel.
+ */
+export type OpenLink = HostClient['openUrl'];
+
+/**
+ * Plain CLI text with optional HTTPS links.
+ */
+export type TextLinksProps = {
+  /**
+   * Text to render verbatim.
+   */
+  readonly text: string;
+};
 
 /**
  * What came of a user action, shown below the control that started it.
@@ -130,6 +146,14 @@ export type SectionProps = {
    * Whether the section starts collapsed.
    */
   readonly defaultCollapsed?: boolean;
+  /**
+   * Stable, language-independent preference key.
+   */
+  readonly id: string;
+  /**
+   * Concise status shown in place of the header action while folded.
+   */
+  readonly summary?: string | undefined;
   /**
    * Section heading text.
    */

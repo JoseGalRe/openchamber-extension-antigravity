@@ -8,16 +8,18 @@ import type {
   ModelItem,
   PluginItem,
   RemoteControlStatus,
+  UpdateSnapshot,
 } from '../../agy/commands/commands.types.ts';
 import type { LocaleHost } from '../locale/locale.types.ts';
-import type { AntigravityApi, FrameServiceHost, ServiceResult } from '../service-client/service-client.types.ts';
+import type { SectionStorage } from '../sections/sections.types.ts';
+import type { AntigravityApi, FrameServiceHost, PanelServices, ServiceResult } from '../service-client/service-client.types.ts';
 import type { ActionFeedback, ResourceState } from '../ui/ui.types.ts';
 import type { HostClient } from '@openchamber/sdk';
 
 /**
  * Available tabs inside the Antigravity Panel.
  */
-export type PanelTabId = 'account' | 'diagnostics' | 'maintenance' | 'tools';
+export type PanelTabId = 'account' | 'diagnostics' | 'maintenance' | 'services' | 'tools';
 
 /**
  * The part of OpenChamber's frame host the Panel uses: the local service, opening links, and the clipboard.
@@ -35,7 +37,9 @@ export type PanelResourceKey =
   | 'mcpServers'
   | 'models'
   | 'plugins'
-  | 'remoteControl';
+  | 'remoteControl'
+  | 'services'
+  | 'update';
 
 /**
  * A login state the Account tab follows by polling the account until it leaves it.
@@ -111,6 +115,10 @@ export type PanelProps = {
    * OpenChamber frame host.
    */
   readonly host: PanelHost;
+  /**
+   * Present only when the current host supports device preferences.
+   */
+  readonly storage?: SectionStorage | undefined;
 };
 
 /**
@@ -161,7 +169,7 @@ export type AccountTabProps = {
    */
   readonly onRefresh: () => Promise<void>;
   /**
-   * Reads the Remote Control status again after a daemon action.
+   * Reads the Remote Control status again after a CLI session change.
    *
    * @example
    * ```ts
@@ -169,14 +177,20 @@ export type AccountTabProps = {
    * ```
    */
   readonly onRefreshRemoteControl: () => Promise<void>;
-  /**
-   * Remote Control daemon status resource.
-   */
-  readonly remoteControl: ResourceState<RemoteControlStatus>;
 };
 
 /**
- * Props for the Remote Control section of the Account tab.
+ * Resources and actions on the Services tab.
+ */
+export type ServicesTabProps = Pick<AccountTabProps, 'onRefreshRemoteControl'> & RemoteControlSectionProps & {
+  /**
+   * CLI host and shared server state.
+   */
+  readonly services: ResourceState<PanelServices>;
+};
+
+/**
+ * Props for the Remote Control section of the Services tab.
  */
 export type RemoteControlSectionProps = {
   /**
@@ -305,4 +319,12 @@ export type DiagnosticsTabProps = {
    * ```
    */
   readonly onRefresh: () => Promise<void>;
+  /**
+   * Shared server support in the installed CLI.
+   */
+  readonly services: ResourceState<PanelServices>;
+  /**
+   * Automatic release check, independent of the local diagnostic read.
+   */
+  readonly update: ResourceState<UpdateSnapshot>;
 };

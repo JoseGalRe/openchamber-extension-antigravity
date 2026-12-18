@@ -45,6 +45,7 @@ const OK_USAGE: UsageReadingOk = {
 const folders: string[] = [];
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   await Promise.all(folders.splice(0).map((folder) => rm(folder, { force: true, recursive: true })));
 });
@@ -441,6 +442,83 @@ describe('parsers', () => {
 });
 
 describe('createAgyClient', () => {
+  it('checks the current executable against a shared numeric release without installing it', async () => {
+    const fetchRelease = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('# Changelog\n\n## 1.10.0\n'));
+
+    vi.stubGlobal('fetch', fetchRelease);
+
+    const { client, runArgs } = makeClient();
+
+    runArgs.mockResolvedValueOnce(exited('1.9.2\n')).mockResolvedValueOnce(exited('1.10.0'));
+    await expect(client.getUpdate()).resolves.toEqual({ available: true, installed: '1.9.2', published: '1.10.0' });
+    await expect(client.getUpdate()).resolves.toMatchObject({ available: false, installed: '1.10.0' });
+    expect(fetchRelease).toHaveBeenCalledTimes(1);
+    expect(runArgs).toHaveBeenCalledWith(BINARY, ['--version'], 3000);
+
+    runArgs.mockResolvedValueOnce(exited('1.6.0-dev')).mockResolvedValueOnce(exited('', 1));
+    await expect(client.getUpdate()).resolves.toMatchObject({ installed: null, published: null });
+    await expect(client.getUpdate()).resolves.toMatchObject({ installed: null, published: null });
+  });
+
+  it('never starts a server or a network request for a missing or unrecognized CLI', async () => {
+    const missing = makeClient({ locate: () => Promise.resolve(null) });
+
+    await expect(missing.client.getServices()).resolves.toBeNull();
+    await expect(missing.client.getUpdate()).resolves.toMatchObject({ available: false, installed: null });
+    await expect(missing.client.setServer('start')).resolves.toMatchObject({ ok: false });
+    expect(missing.runArgs).not.toHaveBeenCalled();
+
+    const { client, runArgs } = makeClient();
+
+    runArgs.mockResolvedValueOnce(exited('', 1));
+    await expect(client.getServices()).resolves.toBeNull();
+    await expect(client.setServer('restart')).resolves.toMatchObject({ ok: false });
+    expect(runArgs).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks server support, limits status to public fields and waits on restart', async () => {
+    const { client, runArgs } = makeClient();
+    const help = exited('Available subcommands:\n  server  Shared server\n');
+    const active = exited('Status: active\nServer version: 1.6.0\nActive turns: 2\nPrivate conversation title');
+
+    runArgs.mockResolvedValueOnce(help).mockResolvedValueOnce(active);
+
+    await expect(client.getServices()).resolves.toEqual({
+      server: 'active',
+      serverVersion: '1.6.0',
+      turns: 2,
+    });
+
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['server', 'status'], 8000);
+
+    runArgs.mockResolvedValueOnce(help).mockResolvedValueOnce(active).mockResolvedValueOnce(exited('Restarted'));
+    await expect(client.setServer('restart')).resolves.toMatchObject({ ok: true });
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['server', 'restart', '--wait'], 60_000);
+
+    runArgs.mockResolvedValueOnce(help).mockResolvedValueOnce(exited('Status: inactive\n'));
+    await expect(client.getServices()).resolves.toMatchObject({ server: 'inactive', turns: null });
+
+    runArgs
+      .mockResolvedValueOnce(help)
+      .mockResolvedValueOnce(exited('Status: inactive\n'))
+      .mockResolvedValueOnce(exited('Started'));
+
+    await client.setServer('start');
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['server', 'start'], 60_000);
+
+    runArgs.mockResolvedValueOnce(help).mockResolvedValueOnce(exited('Unexpected'));
+    await expect(client.setServer('stop')).resolves.toMatchObject({ ok: false });
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['server', 'status'], 8000);
+
+    runArgs.mockResolvedValueOnce(help).mockResolvedValueOnce(active);
+    await expect(client.setServer('start')).resolves.toMatchObject({ ok: false });
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['server', 'status'], 8000);
+
+    runArgs.mockResolvedValueOnce(exited('Available subcommands:\n  usage  Show quota\n'));
+    await expect(client.setServer('stop')).resolves.toMatchObject({ ok: false });
+    expect(runArgs).toHaveBeenLastCalledWith(BINARY, ['--help'], 3000);
+  });
+
   it('reads account with credits guarded by the shared /help probe and handles missing agy', async () => {
     const missing = makeClient({ locate: () => Promise.resolve(null) });
 

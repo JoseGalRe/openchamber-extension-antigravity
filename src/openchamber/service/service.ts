@@ -94,7 +94,9 @@ const GET_ROUTES: ReadonlySet<string> = new Set([
   '/models',
   '/plugins',
   '/remote-control',
+  '/services',
   '/status',
+  '/updates',
 ]);
 
 /**
@@ -120,6 +122,7 @@ const POST_ROUTES: ReadonlySet<string> = new Set([
   '/plugins/uninstall',
   '/plugins/validate',
   '/remote-control',
+  '/services/server',
   '/status',
   '/update',
 ]);
@@ -258,6 +261,11 @@ const remoteControlBodySchema = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('stop') }),
 ]);
+
+/**
+ * No server flags, addresses or arbitrary subcommands cross the panel boundary.
+ */
+const serverBodySchema = z.strictObject({ action: z.enum(['restart', 'start', 'stop']) });
 
 /**
  * `POST /mcp/toggle` and `POST /plugins/toggle`.
@@ -511,6 +519,14 @@ async function postWithBody<T>(
   send(response, answer.status, answer.body);
 }
 
+function conversationLimit(url: URL): number {
+  const rawLimit = Number(url.searchParams.get('limit') ?? CONVERSATIONS_LIMIT_DEFAULT);
+
+  return Number.isSafeInteger(rawLimit) && rawLimit >= 0
+    ? Math.min(rawLimit, CONVERSATIONS_LIMIT_MAX)
+    : CONVERSATIONS_LIMIT_DEFAULT;
+}
+
 /**
  * Answers a client `GET` route.
  *
@@ -540,14 +556,8 @@ async function isHandledGetRoute(client: AgyClient, jobs: Jobs, url: URL, respon
 
     case '/conversations': {
       const sort = url.searchParams.get('sort') === 'age' ? 'age' : 'size';
-      const rawLimit = Number(url.searchParams.get('limit') ?? CONVERSATIONS_LIMIT_DEFAULT);
 
-      const limit
-        = Number.isSafeInteger(rawLimit) && rawLimit >= 0
-          ? Math.min(rawLimit, CONVERSATIONS_LIMIT_MAX)
-          : CONVERSATIONS_LIMIT_DEFAULT;
-
-      send(response, 200, await client.listConversations(sort, limit, isFresh));
+      send(response, 200, await client.listConversations(sort, conversationLimit(url), isFresh));
 
       return true;
     }
@@ -606,11 +616,30 @@ async function isHandledGetRoute(client: AgyClient, jobs: Jobs, url: URL, respon
       return true;
     }
 
+    case '/services': {
+      const services = await client.getServices(isFresh);
+
+      if (services) {
+        send(response, 200, { ...services, machine: hostname() });
+      } else {
+        send(response, 502, { error: 'AGY_FAILED', message: t('services.unavailable') });
+      }
+
+      return true;
+    }
+
     case '/status': {
       const query = url.searchParams.get('locale');
       const locale = isOpenChamberLocale(query) ? query : requestLocale(response.req);
+      const [account, services] = await Promise.all([client.getAccount(isFresh), client.getServices(isFresh)]);
 
-      send(response, 200, statusView(await client.getAccount(isFresh), locale));
+      send(response, 200, statusView(account, locale, services));
+
+      return true;
+    }
+
+    case '/updates': {
+      send(response, 200, await client.getUpdate());
 
       return true;
     }
@@ -803,9 +832,17 @@ async function isHandledPostRoute(
       return true;
     }
 
+    case '/services/server': {
+      await postWithBody(request, response, serverBodySchema, t('services.invalid'), async ({ action }) => {
+        return answerOf(await jobs.run('server', client.setServer, action));
+      });
+
+      return true;
+    }
+
     case '/status': {
       await postWithBody(request, response, z.object({ id: z.literal('refresh') }), t('service.invalid.refresh'), async () => {
-        await client.getAccount(true);
+        await Promise.all([client.getAccount(true), client.getServices(true)]);
 
         return { body: { ok: true }, status: 200 };
       });
