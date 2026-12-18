@@ -9,7 +9,7 @@
     "*.tsx": "$(capture).tsx, $(capture).*.tsx, $(capture)-*.tsx, $(capture)-*.ts, $(capture).*.ts",
     "*.ts": "$(capture).ts, $(capture).*.ts, $(capture)-*.ts, $(capture)-*.json",
     ".gitignore": ".gitattributes*, .gitignore*, .git-blame-ignore",
-    "package.json": ".browserslist*, .editorconfig*, oxfmt*, oxlint*, cspell.json, opencode.json, *.config.ts, package*.json, tsconfig.*, pnpm*, .pnpm*, .npm*",
+    "package.json": ".browserslist*, .editorconfig*, oxfmt*, oxlint*, cspell.json, opencode.json, sonar-project.properties, *.config.ts, package*.json, tsconfig.*, pnpm*, .pnpm*, .npm*",
     "README.md": "AGENTS.md, CLAUDE.md, CHANGELOG.md, DESIGN.md, PRODUCT.md, LICENSE"
   },
   "eslint.options": {
