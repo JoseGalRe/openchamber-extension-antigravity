@@ -2,6 +2,8 @@
 
 [![release](https://img.shields.io/github/v/release/JoseGalRe/openchamber-extension-antigravity?label=release)](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases/latest)
 [![npm](https://img.shields.io/npm/v/@josegalre/openchamber-extension-antigravity?label=npm)](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity)
+[![Monthly npm downloads](https://img.shields.io/npm/dm/@josegalre/openchamber-extension-antigravity?label=npm%20downloads)](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity)
+[![GitHub release downloads](https://img.shields.io/github/downloads/JoseGalRe/openchamber-extension-antigravity/total?label=release%20downloads)](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases)
 [![tests](https://img.shields.io/github/actions/workflow/status/JoseGalRe/openchamber-extension-antigravity/publish.yml?label=tests)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
 [![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/JoseGalRe/openchamber-extension-antigravity/actions/workflows/publish.yml)
 [![license](https://img.shields.io/github/license/JoseGalRe/openchamber-extension-antigravity)](LICENSE)

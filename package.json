@@ -22,6 +22,7 @@
     "opencode"
   ],
   "files": [
+    "dist/CHANGELOG.md",
     "dist/icon.svg",
     "dist/panel",
     "dist/plugin",

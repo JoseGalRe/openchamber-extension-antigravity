@@ -173,6 +173,13 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(Object.keys(files).filter((file) => /\.ts$|^src\/|node_modules|\.zip$/.test(file))).toEqual([]);
   });
 
+  it('ships the complete changelog in dist and includes it in the npm file list', () => {
+    const changelog = 'dist/CHANGELOG.md';
+
+    expect(text(changelog)).toBe(readFileSync('CHANGELOG.md', 'utf8'));
+    expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.arrayContaining([changelog]) });
+  });
+
   it('ships the local images referenced by the README for both color schemes', () => {
     const images = new Set(text('README.md').match(/docs\/assets\/[\w.-]+\.svg/g));
 
