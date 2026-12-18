@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '#root/package.json' with { type: 'json' };
 
 const appendFile = vi.hoisted(() => vi.fn<(path: string, data: string) => Promise<void>>());
 

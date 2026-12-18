@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import packageJson from '../../../package.json' with { type: 'json' };
-import { assetName } from '../../release/metadata/metadata.ts';
+import packageJson from '#root/package.json' with { type: 'json' };
+import { assetName } from '#root/scripts/release/metadata/metadata.ts';
 
 const tag = `v${packageJson.version}`;
 const asset = assetName(packageJson.name, packageJson.version);

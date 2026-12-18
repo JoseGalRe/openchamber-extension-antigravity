@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '#root/package.json' with { type: 'json' };
 
 import type { ReleaseTarget, Repository } from './metadata.types.ts';
 
@@ -94,7 +94,7 @@ export function assetName(packageName: string, version: string): string {
 export async function writeReleaseNotes(output: string): Promise<string> {
   const { name, version } = packageJson;
 
-  const changelog = await readFile(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
+  const changelog = await readFile(new URL(import.meta.resolve('#root/CHANGELOG.md')), 'utf8');
   const notes = changelogSection(changelog, version);
 
   if (!notes) {

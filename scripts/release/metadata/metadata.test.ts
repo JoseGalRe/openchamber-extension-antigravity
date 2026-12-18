@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '#root/package.json' with { type: 'json' };
 
 import { assetName, changelogSection, releaseTarget, repositoryOf, writeReleaseNotes } from './metadata.ts';
 
@@ -60,7 +60,7 @@ describe('writeReleaseNotes', () => {
   it('writes only the current changelog section and returns the versioned ZIP name', async () => {
     const asset = await writeReleaseNotes(output);
     const notes = await readFile(output, 'utf8');
-    const changelog = await readFile(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
+    const changelog = await readFile(new URL(import.meta.resolve('#root/CHANGELOG.md')), 'utf8');
 
     expect(asset).toBe(`openchamber-extension-antigravity-${packageJson.version}.zip`);
     expect(notes).toMatch(/^### /);

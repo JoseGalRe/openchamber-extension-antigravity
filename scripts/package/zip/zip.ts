@@ -3,10 +3,11 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assetName } from '../../release/metadata/metadata.ts';
+import { assetName } from '#root/scripts/release/metadata/metadata.ts';
+
 import { buildZip, bundledPluginManifest, limitViolations, packageFiles, readPackage } from '../archive/archive.ts';
 
-const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const ROOT = fileURLToPath(new URL('.', import.meta.resolve('#root/package.json')));
 
 const PLUGIN_PACKAGE = '@josegalre/opencode-plugin-antigravity-acp';
 

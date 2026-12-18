@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 
-import packageJson from '../../../package.json' with { type: 'json' };
-import { writeReleaseNotes } from '../../release/metadata/metadata.ts';
+import packageJson from '#root/package.json' with { type: 'json' };
+import { writeReleaseNotes } from '#root/scripts/release/metadata/metadata.ts';
 
 function releaseState(tag: string, asset: string): 'draft' | 'missing' | 'published' {
   const view = spawnSync('gh', ['release', 'view', tag, '--json', 'isDraft,assets'], { encoding: 'utf8' });

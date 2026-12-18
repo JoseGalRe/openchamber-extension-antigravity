@@ -21,6 +21,9 @@
     "openchamber-extension",
     "opencode"
   ],
+  "imports": {
+    "#root/*": "./*"
+  },
   "files": [
     "dist/CHANGELOG.md",
     "dist/icon.svg",

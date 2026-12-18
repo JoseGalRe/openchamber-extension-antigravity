@@ -7,7 +7,7 @@ import { assetName, changelogSection, releaseTarget, repositoryOf } from '../met
 
 import type { Release } from './publish.types.ts';
 
-const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const ROOT = fileURLToPath(new URL('.', import.meta.resolve('#root/package.json')));
 
 const dryRun = process.argv.includes('--dry-run');
 

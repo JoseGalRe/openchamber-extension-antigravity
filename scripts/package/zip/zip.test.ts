@@ -6,7 +6,8 @@ import { parseManifestJson } from '@openchamber/sdk/schemas';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { assetName } from '../../release/metadata/metadata.ts';
+import { assetName } from '#root/scripts/release/metadata/metadata.ts';
+
 import { limitViolations, readPackage, ZIP_LIMITS } from '../archive/archive.ts';
 
 import type { BuiltZip, PublishedPlugin } from '../archive/archive.types.ts';

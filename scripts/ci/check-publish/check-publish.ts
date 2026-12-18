@@ -1,6 +1,6 @@
 import { appendFile } from 'node:fs/promises';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '#root/package.json' with { type: 'json' };
 
 const { name, version } = packageJson;
 

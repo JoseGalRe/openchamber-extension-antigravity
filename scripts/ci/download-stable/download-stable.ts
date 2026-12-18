@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
-import packageJson from '../../../package.json' with { type: 'json' };
-import { assetName } from '../../release/metadata/metadata.ts';
+import packageJson from '#root/package.json' with { type: 'json' };
+import { assetName } from '#root/scripts/release/metadata/metadata.ts';
 
 const VERSION = /^\d+\.\d+\.\d+$/u;
 
