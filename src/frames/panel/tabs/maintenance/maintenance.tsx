@@ -19,6 +19,7 @@ import type {
   MaintenanceTabProps,
   PreviewKind,
   PreviewListProps,
+  PreviewResultProps,
 } from './maintenance.types.ts';
 import type { CommandActionResult, ConversationsPreview } from 'agy/commands/commands.types.ts';
 import type { CleanPreviewOptions, ServiceResult } from 'frames/client/client.types.ts';
@@ -96,6 +97,60 @@ function PreviewList(props: PreviewListProps): JSX.Element {
       <Show when={props.preview.items.length > PREVIEW_SHOWN}>
         <p class="outcome muted">{t('maintenance.preview-more', { count: props.preview.items.length - PREVIEW_SHOWN })}</p>
       </Show>
+    </Show>
+  );
+}
+
+/**
+ * Preview of what a clean or compaction would change, with its bulk action and confirmation.
+ *
+ * @param props Preview state and callbacks.
+ *
+ * @returns Rendered preview, action and confirmation.
+ */
+function PreviewResult(props: PreviewResultProps): JSX.Element {
+  const { t } = useContext(Locale);
+  const isClean = () => props.kind === 'clean';
+
+  return (
+    <Show when={props.preview}>
+      {(state) => (
+        <ResourceView errorTitle={t('maintenance.preview-failed')} lines={3} resource={state()}>
+          {(preview) => (
+            <>
+              <PreviewList
+                emptyText={isClean() ? t('maintenance.cleanup.no-matches') : t('maintenance.compaction.empty')}
+                preview={preview()}
+              />
+
+              <Show when={preview().items.length > 0}>
+                <div class="row-start">
+                  <Button
+                    disabled={props.busy}
+                    label={`${isClean() ? t('maintenance.delete') : t('maintenance.compact')} ${countLabel(preview().items.length, 'conversation', t)}`}
+                    onClick={() => props.onRequestConfirm()}
+                    size="sm"
+                    variant={isClean() ? 'destructive' : 'default'}
+                  />
+                </div>
+              </Show>
+
+              <Show when={props.confirming}>
+                <ConfirmRow
+                  busy={props.busy}
+                  confirmLabel={isClean() ? t('maintenance.delete') : t('maintenance.compact')}
+                  confirmVariant={isClean() ? 'destructive' : 'default'}
+                  message={isClean()
+                    ? `${t('maintenance.cleanup.delete-permanently')} ${countLabel(preview().items.length, 'conversation', t)} (${preview().totalSize})?`
+                    : `${t('maintenance.compact')} ${countLabel(preview().items.length, 'conversation', t)} (${preview().totalSize})? ${t('maintenance.compaction.originals')}`}
+                  onCancel={() => props.onCancel()}
+                  onConfirm={() => props.onConfirm(preview().items.map((item) => item.id))}
+                />
+              </Show>
+            </>
+          )}
+        </ResourceView>
+      )}
     </Show>
   );
 }
@@ -390,45 +445,15 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
             />
           </div>
 
-          <Show when={cleanPreview()}>
-            {(state) => (
-              <ResourceView errorTitle={t('maintenance.preview-failed')} lines={3} resource={state()}>
-                {(preview) => (
-                  <>
-                    <PreviewList emptyText={t('maintenance.cleanup.no-matches')} preview={preview()} />
-
-                    <Show when={preview().items.length > 0}>
-                      <div class="row-start">
-                        <Button
-                          disabled={isBusy()}
-                          label={`${t('maintenance.delete')} ${countLabel(preview().items.length, 'conversation', t)}`}
-                          onClick={() => setConfirming('clean')}
-                          size="sm"
-                          variant="destructive"
-                        />
-                      </div>
-                    </Show>
-
-                    <Show when={confirming() === 'clean'}>
-                      <ConfirmRow
-                        busy={isBusy()}
-                        confirmLabel={t('maintenance.delete')}
-                        message={
-                          `${t('maintenance.cleanup.delete-permanently')} ${countLabel(preview().items.length, 'conversation', t)} (${preview().totalSize})?`
-                        }
-                        onCancel={() => setConfirming(null)}
-                        onConfirm={() => {
-                          const ids = preview().items.map((item) => item.id);
-
-                          void runAction('clean', props.api.cleanConversations({ ids }));
-                        }}
-                      />
-                    </Show>
-                  </>
-                )}
-              </ResourceView>
-            )}
-          </Show>
+          <PreviewResult
+            busy={isBusy()}
+            confirming={confirming() === 'clean'}
+            kind="clean"
+            onCancel={() => setConfirming(null)}
+            onConfirm={(ids) => void runAction('clean', props.api.cleanConversations({ ids }))}
+            onRequestConfirm={() => setConfirming('clean')}
+            preview={cleanPreview()}
+          />
 
           <Outcome feedback={feedbackIn('clean')} />
         </Card>
@@ -450,46 +475,15 @@ export function MaintenanceTab(props: MaintenanceTabProps): JSX.Element {
             />
           </div>
 
-          <Show when={compactPreview()}>
-            {(state) => (
-              <ResourceView errorTitle={t('maintenance.preview-failed')} lines={3} resource={state()}>
-                {(preview) => (
-                  <>
-                    <PreviewList emptyText={t('maintenance.compaction.empty')} preview={preview()} />
-
-                    <Show when={preview().items.length > 0}>
-                      <div class="row-start">
-                        <Button
-                          disabled={isBusy()}
-                          label={`${t('maintenance.compact')} ${countLabel(preview().items.length, 'conversation', t)}`}
-                          onClick={() => setConfirming('compact')}
-                          size="sm"
-                          variant="default"
-                        />
-                      </div>
-                    </Show>
-
-                    <Show when={confirming() === 'compact'}>
-                      <ConfirmRow
-                        busy={isBusy()}
-                        confirmLabel={t('maintenance.compact')}
-                        confirmVariant="default"
-                        message={
-                          `${t('maintenance.compact')} ${countLabel(preview().items.length, 'conversation', t)} (${preview().totalSize})? ${t('maintenance.compaction.originals')}`
-                        }
-                        onCancel={() => setConfirming(null)}
-                        onConfirm={() => {
-                          const ids = preview().items.map((item) => item.id);
-
-                          void runAction('compact', props.api.compactConversations({ ids }));
-                        }}
-                      />
-                    </Show>
-                  </>
-                )}
-              </ResourceView>
-            )}
-          </Show>
+          <PreviewResult
+            busy={isBusy()}
+            confirming={confirming() === 'compact'}
+            kind="compact"
+            onCancel={() => setConfirming(null)}
+            onConfirm={(ids) => void runAction('compact', props.api.compactConversations({ ids }))}
+            onRequestConfirm={() => setConfirming('compact')}
+            preview={compactPreview()}
+          />
 
           <Outcome feedback={feedbackIn('compact')} />
         </Card>

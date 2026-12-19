@@ -54,6 +54,63 @@ export type PreviewListProps = {
 };
 
 /**
+ * Props for the preview result shared by the clean and compact sections.
+ */
+export type PreviewResultProps = {
+  /**
+   * Whether an action is currently running.
+   */
+  readonly busy: boolean;
+  /**
+   * Whether the confirmation row for this preview is open.
+   */
+  readonly confirming: boolean;
+  /**
+   * Which dry run the preview belongs to.
+   */
+  readonly kind: PreviewKind;
+  /**
+   * Called when the user cancels the confirmation.
+   *
+   * @example
+   * ```ts
+   * onCancel={() => setConfirming(null)}
+   * ```
+   *
+   * @returns Nothing.
+   */
+  readonly onCancel: () => void;
+  /**
+   * Called with the previewed conversation ids once the user confirms.
+   *
+   * @param ids Conversation ids to act on.
+   *
+   * @example
+   * ```ts
+   * onConfirm={(ids) => void runAction('clean', api.cleanConversations({ ids }))}
+   * ```
+   *
+   * @returns Nothing.
+   */
+  readonly onConfirm: (ids: readonly string[]) => void;
+  /**
+   * Called when the user asks to confirm the preview's bulk action.
+   *
+   * @example
+   * ```ts
+   * onRequestConfirm={() => setConfirming('clean')}
+   * ```
+   *
+   * @returns Nothing.
+   */
+  readonly onRequestConfirm: () => void;
+  /**
+   * Preview state, or `null` before a preview is requested.
+   */
+  readonly preview: null | ResourceState<ConversationsPreview>;
+};
+
+/**
  * Props for the Maintenance tab.
  */
 export type MaintenanceTabProps = {
