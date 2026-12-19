@@ -74,7 +74,7 @@ can finish a draft or update a published release's title and notes. Once publish
 If the ZIP is missing or needs replacing, ship a new version.
 
 **npm.** The package is `@josegalre/openchamber-extension-antigravity`. Like the ZIP and `stable`, it includes the
-build and `CHANGELOG.md` under `dist/`, README, `docs/assets/`, LICENSE and the package.json manifest. OpenChamber
+build under `dist/`, `CHANGELOG.md` and README at the root, `docs/assets/`, LICENSE and the package.json manifest. OpenChamber
 installs from a folder, a ZIP or Git, not from npm, so an npm copy installs as a folder. The first version is published
 by hand; then the package's trusted publisher on npmjs.com names this repository and `publish.yml` and allows
 `npm publish`. `repository.url` must stay the GitHub repository: npm checks it against the provenance. The ZIP leaves

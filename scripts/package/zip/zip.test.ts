@@ -169,13 +169,14 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     }
   });
 
-  it('has the manifest, README and LICENSE at the root, and no sources', () => {
-    expect(Object.keys(files)).toEqual(expect.arrayContaining(['package.json', 'README.md', 'LICENSE']));
+  it('has the manifest, README, LICENSE and CHANGELOG at the root, and no sources', () => {
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md']));
+    expect(Object.keys(files)).not.toContain('dist/CHANGELOG.md');
     expect(Object.keys(files).filter((file) => /\.ts$|^src\/|node_modules|\.zip$/.test(file))).toEqual([]);
   });
 
-  it('ships the complete changelog in dist and includes it in the npm file list', () => {
-    const changelog = 'dist/CHANGELOG.md';
+  it('ships the complete changelog at the root and includes it in the npm file list', () => {
+    const changelog = 'CHANGELOG.md';
 
     expect(text(changelog)).toBe(readFileSync('CHANGELOG.md', 'utf8'));
     expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.arrayContaining([changelog]) });

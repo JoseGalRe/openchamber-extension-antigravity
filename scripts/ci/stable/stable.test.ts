@@ -9,6 +9,7 @@ vi.mock('node:child_process', () => ({ execFileSync: run }));
 vi.mock('../download-stable/download-stable.ts', () => ({ downloadStable: download }));
 
 const files = new Map([
+  ['CHANGELOG.md', 'changelog'],
   ['dist/plugin/index.js', 'plugin'],
   ['dist/service/index.js', 'service'],
   ['package.json', '{"version":"1.2.3"}'],
@@ -98,6 +99,7 @@ describe('stable channel', () => {
           expectedHeadOid: 'head',
           fileChanges: {
             additions: [
+              { contents: Buffer.from('changelog').toString('base64'), path: 'CHANGELOG.md' },
               { contents: Buffer.from('service').toString('base64'), path: 'dist/service/index.js' },
               { path: 'package.json' },
             ],

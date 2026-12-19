@@ -25,7 +25,7 @@ if (tag) {
 
   for (const path of paths) {
     // Read the ZIP as bytes, never extract into the checkout or execute anything from the distribution.
-    if (!/^(?:LICENSE|README\.md|package\.json|(?:dist|docs\/assets)\/[\w./-]+)$/.test(path) || path.split('/').includes('..')) {
+    if (!/^(?:CHANGELOG\.md|LICENSE|README\.md|package\.json|(?:dist|docs\/assets)\/[\w./-]+)$/.test(path) || path.split('/').includes('..')) {
       throw new Error(`Unexpected release file: ${path}`);
     }
 

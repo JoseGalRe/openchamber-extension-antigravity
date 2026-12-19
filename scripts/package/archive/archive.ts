@@ -18,7 +18,7 @@ export const ZIP_LIMITS: ZipSize = {
 /**
  * Files at the package root that ship next to `dist/` and `docs/assets/`.
  */
-const ROOT_FILES = ['package.json', 'README.md', 'LICENSE'];
+const ROOT_FILES = ['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md'];
 
 /**
  * Every entry carries this date, so the same build gives the same bytes.

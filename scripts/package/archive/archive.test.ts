@@ -66,16 +66,24 @@ describe('packageFiles and buildZip', () => {
       await writeFile(join(root, 'package.json'), '{"name":"x"}');
       await writeFile(join(root, 'README.md'), '# hi');
       await writeFile(join(root, 'LICENSE'), 'MIT');
+      await writeFile(join(root, 'CHANGELOG.md'), '# changes');
       await writeFile(join(root, 'dist', 'service', 'index.js'), 'export {};');
       await writeFile(join(root, 'dist', 'old.zip'), 'ignored');
 
       const files = await packageFiles(root);
 
-      expect(files).toEqual(['LICENSE', 'README.md', 'dist/service/index.js', 'docs/assets/diagram.svg', 'package.json']);
+      expect(files).toEqual([
+        'CHANGELOG.md',
+        'LICENSE',
+        'README.md',
+        'dist/service/index.js',
+        'docs/assets/diagram.svg',
+        'package.json',
+      ]);
 
       const built = await buildZip(root, files);
 
-      expect(built.size.files).toBe(5);
+      expect(built.size.files).toBe(6);
       expect(built.size.compressedBytes).toBe(built.bytes.byteLength);
       expect(built.size.uncompressedBytes).toBeGreaterThan(0);
       expect(Object.keys(unzipSync(built.bytes)).toSorted((a, b) => (a < b ? -1 : Number(a > b)))).toEqual(files);

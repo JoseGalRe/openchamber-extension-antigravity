@@ -131,7 +131,6 @@ export default defineConfig({
   pack: [
     {
       ...PACK_BASE,
-      copy: [{ from: 'CHANGELOG.md', to: 'dist' }],
       entry: {
         index: 'src/index.ts',
       },

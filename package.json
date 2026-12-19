@@ -25,7 +25,7 @@
     "#root/*": "./*"
   },
   "files": [
-    "dist/CHANGELOG.md",
+    "CHANGELOG.md",
     "dist/icon.svg",
     "dist/panel",
     "dist/plugin",
