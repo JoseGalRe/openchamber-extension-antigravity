@@ -499,8 +499,6 @@ describe('Panel', () => {
 
     await flush();
 
-    expect(root.textContent).toContain('dev-host');
-
     getByRole(root, 'button', 'Start server').click();
 
     await flush();
@@ -568,7 +566,6 @@ describe('Panel', () => {
     await flush();
 
     expect(first.root.textContent).toContain('dev@example.com');
-    expect(first.root.textContent).toContain('workstation');
     expect(first.root.textContent).toContain('Unavailable');
     expect(queryAllByRole(first.root, 'progressbar')).toHaveLength(0);
     expect(second.root.textContent).not.toContain('dev@example.com');

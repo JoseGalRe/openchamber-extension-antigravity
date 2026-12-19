@@ -411,10 +411,6 @@ export function AccountTab(props: AccountTabProps): JSX.Element {
           {(account) => (
             <>
               <Section id="account.session" title={t('account.session')}>
-                <Show when={account().machine}>
-                  {(machine) => <FieldRow label={t('account.cli-host')} mono={true} value={machine()} />}
-                </Show>
-
                 <Show
                   fallback={(
                     <Banner

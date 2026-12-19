@@ -56,73 +56,69 @@ export function SharedServerSection(props: SharedServerSectionProps): JSX.Elemen
   return (
     <ResourceView errorTitle={t('services.unavailable')} lines={3} resource={props.services}>
       {(data) => (
-        <>
-          <FieldRow label={t('account.cli-host')} mono={true} value={data().machine} />
+        <Show when={data().server !== 'unsupported'}>
+          <Section id="services.server" title={t('services.server')} wide={true}>
+            <Card>
+              <Show fallback={<span class="muted">{t('services.unavailable')}</span>} when={data().server !== 'unknown'}>
+                <div class="row-start">
+                  <span class="dot" data-tone={data().server === 'active' ? 'success' : 'warning'} />
 
-          <Show when={data().server !== 'unsupported'}>
-            <Section id="services.server" title={t('services.server')} wide={true}>
-              <Card>
-                <Show fallback={<span class="muted">{t('services.unavailable')}</span>} when={data().server !== 'unknown'}>
-                  <div class="row-start">
-                    <span class="dot" data-tone={data().server === 'active' ? 'success' : 'warning'} />
+                  <strong>{data().server === 'active' ? t('services.active') : t('services.inactive')}</strong>
+                </div>
 
-                    <strong>{data().server === 'active' ? t('services.active') : t('services.inactive')}</strong>
-                  </div>
-
-                  <Show when={data().serverVersion}>
-                    {(version) => <FieldRow label={t('services.version')} mono={true} value={version()} />}
-                  </Show>
-
-                  <Show when={data().turns !== null}>
-                    <FieldRow label={t('services.turns')} value={String(data().turns)} />
-                  </Show>
-
-                  <div class="row-start">
-                    <Show
-                      fallback={(
-                        <Button disabled={busy()} label={t('services.start')} onClick={() => ask('start')} size="sm" />
-                      )}
-                      when={data().server === 'active'}>
-                      <Button
-                        disabled={busy()}
-                        label={t('services.restart')}
-                        onClick={() => ask('restart')}
-                        size="sm"
-                        variant="outline"
-                      />
-
-                      <Button
-                        disabled={busy()}
-                        label={t('services.stop')}
-                        onClick={() => ask('stop')}
-                        size="sm"
-                        variant="outline"
-                      />
-                    </Show>
-                  </div>
-
-                  <Show when={pending()}>
-                    {(action) => (
-                      <ConfirmRow
-                        busy={busy()}
-                        confirmLabel={action() === 'start'
-                          ? t('services.start')
-                          : (action() === 'stop' ? t('services.stop') : t('services.restart'))}
-                        message={action() === 'start'
-                          ? t('services.confirm-start')
-                          : (action() === 'stop' ? t('services.confirm-stop') : t('services.confirm-restart'))}
-                        onCancel={() => setPending(null)}
-                        onConfirm={() => void run(action())}
-                      />
-                    )}
-                  </Show>
+                <Show when={data().serverVersion}>
+                  {(version) => <FieldRow label={t('services.version')} mono={true} value={version()} />}
                 </Show>
 
-                <Outcome feedback={feedback()} />
-              </Card>
-            </Section>
-          </Show>
-        </>
+                <Show when={data().turns !== null}>
+                  <FieldRow label={t('services.turns')} value={String(data().turns)} />
+                </Show>
+
+                <div class="row-start">
+                  <Show
+                    fallback={(
+                      <Button disabled={busy()} label={t('services.start')} onClick={() => ask('start')} size="sm" />
+                    )}
+                    when={data().server === 'active'}>
+                    <Button
+                      disabled={busy()}
+                      label={t('services.restart')}
+                      onClick={() => ask('restart')}
+                      size="sm"
+                      variant="outline"
+                    />
+
+                    <Button
+                      disabled={busy()}
+                      label={t('services.stop')}
+                      onClick={() => ask('stop')}
+                      size="sm"
+                      variant="outline"
+                    />
+                  </Show>
+                </div>
+
+                <Show when={pending()}>
+                  {(action) => (
+                    <ConfirmRow
+                      busy={busy()}
+                      confirmLabel={action() === 'start'
+                        ? t('services.start')
+                        : (action() === 'stop' ? t('services.stop') : t('services.restart'))}
+                      message={action() === 'start'
+                        ? t('services.confirm-start')
+                        : (action() === 'stop' ? t('services.confirm-stop') : t('services.confirm-restart'))}
+                      onCancel={() => setPending(null)}
+                      onConfirm={() => void run(action())}
+                    />
+                  )}
+                </Show>
+              </Show>
+
+              <Outcome feedback={feedback()} />
+            </Card>
+          </Section>
+        </Show>
       )}
     </ResourceView>
   );
