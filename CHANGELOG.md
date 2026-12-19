@@ -1,5 +1,10 @@
 # openchamber-antigravity
 
+## 0.13.1
+
+### Patch Changes
+- The ZIP and npm package include `CHANGELOG.md` at the root, next to `README.md`.
+
 ## 0.13.0
 
 ### Minor Changes
