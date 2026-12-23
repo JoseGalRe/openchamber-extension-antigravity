@@ -3,6 +3,11 @@
 What was checked in the OpenChamber source or by running the real binaries, with the version and date of each check.
 Recheck a fact before relying on it after an upgrade, and add what you verify here.
 
+## OpenChamber SDK 2.11.2 (2026-12-23)
+
+- `parseManifestJson` returned identical manifests and versions for the extension's `0.13.1` package with and
+  without the `@josegalre/` npm scope. Both have `contributes.panel.id` set to `antigravity`.
+
 ## OpenChamber SDK 2.11.0 (2026-12-18)
 
 - `parseManifestJson` in SDK 2.10.2 and 2.11.0 accepted the same ZIP manifest with all nine options for plugin

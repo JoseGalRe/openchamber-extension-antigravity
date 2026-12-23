@@ -49,8 +49,11 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
    If `agy` is already signed in, it reuses that session.
 
 For a manual install, use the [release ZIP](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases/latest),
-its URL, a local build (`pnpm run zip`) or the unpacked npm package `@josegalre/openchamber-extension-antigravity`.
-ZIP and folder installs need manual updates.
+its URL, a local build (`pnpm run zip`) or an unpacked npm package. The primary package is
+[`@josegalre/openchamber-extension-antigravity`](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity).
+[`openchamber-extension-antigravity`](https://www.npmjs.com/package/openchamber-extension-antigravity) ships the same
+build under a shorter name. Install only one: both use the `antigravity` extension ID. ZIP and folder installs need
+manual updates.
 
 OpenChamber then lists the plugin in the OpenCode config it manages, and the `antigravity/…` Gemini models show in the
 model picker. For an OpenCode that OpenChamber did not start, use OpenChamber's **Add to global config**, or install
