@@ -69,6 +69,17 @@ export function repositoryOf(remote: string): null | Repository {
 }
 
 /**
+ * The name shared by the second npm distribution and the release ZIP.
+ *
+ * @param packageName The `name` in package.json.
+ *
+ * @returns The package name without its npm scope.
+ */
+export function unscopedName(packageName: string): string {
+  return packageName.slice(packageName.lastIndexOf('/') + 1);
+}
+
+/**
  * The file name the extension's ZIP is built and published under: the package name and the version, so a downloaded
  * copy says what it is.
  *
@@ -78,10 +89,7 @@ export function repositoryOf(remote: string): null | Repository {
  * @returns The ZIP's name (`openchamber-extension-antigravity-0.1.0.zip`).
  */
 export function assetName(packageName: string, version: string): string {
-  // A scoped name (`@josegalre/x`) cannot be a file name: the scope is left out.
-  const name = packageName.slice(packageName.lastIndexOf('/') + 1);
-
-  return `${name}-${version}.zip`;
+  return `${unscopedName(packageName)}-${version}.zip`;
 }
 
 /**

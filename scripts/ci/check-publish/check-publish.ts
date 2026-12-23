@@ -1,6 +1,7 @@
 import { appendFile } from 'node:fs/promises';
 
 import packageJson from '#root/package.json' with { type: 'json' };
+import { assetName, unscopedName } from '#root/scripts/release/metadata/metadata.ts';
 
 const { name, version } = packageJson;
 
@@ -14,26 +15,40 @@ if (!output) {
   throw new Error('GITHUB_OUTPUT is not set.');
 }
 
-/**
- * Read public metadata anonymously, without the placeholder token in setup-node's npmrc.
- */
-const response = await fetch(`https://registry.npmjs.org/${name}/${version}`, {
-  redirect: 'error',
-  signal: AbortSignal.timeout(30_000),
-});
+async function isPublished(packageName: string): Promise<boolean> {
+  // Read public metadata anonymously, without the placeholder token in setup-node's npmrc.
+  const response = await fetch(`https://registry.npmjs.org/${packageName}/${version}`, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+  });
 
-if (response.status !== 404) {
+  if (response.status === 404) {
+    return false;
+  }
+
   if (!response.ok) {
-    throw new Error(`npm lookup for ${name}@${version} failed with HTTP ${response.status}`);
+    throw new Error(`npm lookup for ${packageName}@${version} failed with HTTP ${response.status}`);
   }
 
   const metadata: unknown = await response.json();
 
-  if (!metadata || typeof metadata !== 'object' || !('version' in metadata) || metadata.version !== version) {
-    throw new Error(`Unexpected npm metadata for ${name}@${version}`);
+  if (
+    !metadata || typeof metadata !== 'object'
+    || !('name' in metadata) || metadata.name !== packageName
+    || !('version' in metadata) || metadata.version !== version
+  ) {
+    throw new Error(`Unexpected npm metadata for ${packageName}@${version}`);
   }
 
-  console.info(`${name}@${version} is already on npm: nothing to publish`);
+  console.info(`${packageName}@${version} is already on npm: nothing to publish`);
+
+  return true;
 }
 
-await appendFile(output, `exists=${response.ok}\n`);
+const secondary = unscopedName(name);
+const [scoped, unscoped] = await Promise.all([isPublished(name), isPublished(secondary)]);
+
+await appendFile(
+  output,
+  `scoped=${scoped}\nunscoped=${unscoped}\nunscoped_name=${secondary}\nzip=${assetName(name, version)}\n`,
+);
