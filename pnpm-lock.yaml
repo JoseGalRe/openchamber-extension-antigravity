@@ -25,11 +25,11 @@ importers:
         specifier: 0.2.2
         version: 0.2.2(b802cf3fcdf6d2b78092345edcaa11b1)
       '@josegalre/opencode-plugin-antigravity-acp':
-        specifier: 0.16.1
-        version: 0.16.1
+        specifier: 0.17.0
+        version: 0.17.0
       '@openchamber/sdk':
-        specifier: 2.11.0
-        version: 2.11.0
+        specifier: 2.11.2
+        version: 2.11.2
       '@solidjs/vite-plugin':
         specifier: 3.0.1
         version: 3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
@@ -585,8 +585,8 @@ packages:
       globals:
         optional: true
 
-  '@josegalre/opencode-plugin-antigravity-acp@0.16.1':
-    resolution: {integrity: sha512-/PjEYaqwlkCfmIv3ma5U5wfJhKuYgfZmMZAJ+58EDWQjt5GQBFbRuyyR2VT6PeVoUe22fFtDeJDIFJCnXWwz1w==}
+  '@josegalre/opencode-plugin-antigravity-acp@0.17.0':
+    resolution: {integrity: sha512-aUiGkkZwMu7mgCntAqIaEhoPZh9zT5DOLHLFWY7Sxw3QdnwgfELRNzYbc6dGRond90cbacw+bAx+IJTk64V4nQ==}
     engines: {node: '>=26.13.1', pnpm: '>=12.16.1'}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -618,8 +618,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
 
-  '@openchamber/sdk@2.11.0':
-    resolution: {integrity: sha512-KPpl23cDTCFnJcPxO7BFT0Nqqstfxfs56ov9jK+sm+EJvKmuYc/ahjE6L+ORxQ+knO1FQnA+Rj973wSqUdcYLg==}
+  '@openchamber/sdk@2.11.2':
+    resolution: {integrity: sha512-6j40c1mD8jrqJvJ/XQ0dD1XaWbRPCIhGFugj3/ASrnxrdYOFRxhViHlAB9x/W0lwXVs/haKIvHuKS/k+VKJ6Mg==}
     hasBin: true
 
   '@ota-meshi/ast-token-store@0.3.0':
@@ -3415,7 +3415,7 @@ snapshots:
       eslint-plugin-zod: 5.4.0(eslint@10.16.0)(oxlint@1.98.0(vite-plus@1.11.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(typescript@6.0.3)(yaml@2.9.1)))(zod@4.6.7)
       globals: 17.15.0
 
-  '@josegalre/opencode-plugin-antigravity-acp@0.16.1':
+  '@josegalre/opencode-plugin-antigravity-acp@0.17.0':
     dependencies:
       node: runtime:26.15.0
 
@@ -3448,7 +3448,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@openchamber/sdk@2.11.0':
+  '@openchamber/sdk@2.11.2':
     dependencies:
       zod: 4.6.7
 

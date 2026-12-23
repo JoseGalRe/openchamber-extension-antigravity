@@ -62,8 +62,9 @@ be on the `PATH` OpenCode runs with; without it `agy` still answers, with no Ope
 If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode.json` or in
 `~/.config/opencode/plugins/`, OpenCode runs that copy and skips the extension's as a duplicate plugin id: keep one of
 the two. OpenChamber's plugin settings expose `models`, `tools`, `toolsPromptMode`, `toolsPromptText`, `autoCompact`,
-`idleTimeout`, `catalogLimit`, `sidebar` and `command`. The defaults keep Gemini only and find `agy` on OpenCode's
-`PATH`. For arrays (`args`, `excludeTools`), configure the npm package in OpenCode instead.
+`autoRetry`, `idleTimeout`, `catalogLimit`, `sidebar` and `command`. The defaults keep Gemini only, leave `autoRetry`
+off, and find `agy` on OpenCode's `PATH`. For arrays (`args`, `excludeTools`), configure the npm package in OpenCode
+instead.
 `command` changes the provider executable only. The panel and quota reader use the CLI on the extension service host.
 
 To try [Context Mode and other editor tools](docs/terms.md#how-can-i-prefer-editor-tools), ask in an interactive
