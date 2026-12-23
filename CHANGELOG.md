@@ -1,5 +1,22 @@
 # openchamber-antigravity
 
+## 0.14.0
+
+### Minor Changes
+
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.17.0: turns ending with `agy`'s standalone `\n⚠ …\n`
+  diagnostic chunk (such as transient 404s and quota / 429 messages) are now reported as failed turns instead of
+  clean stops, OpenCode's `subagent` tool is no longer bridged so `agy` uses its native `invoke_subagent`, and
+  starting `agy acp` on Windows no longer opens an extra console window.
+- Adds the opt-in **Continue once after a terminal 404** (`autoRetry`, off by default) plugin option in OpenChamber
+  to allow one visible `continue` in the same `agy` session after `agy`'s `NOT_FOUND (code 404)` warning.
+- Publishes the extension on npm under both `@josegalre/openchamber-extension-antigravity` and
+  `openchamber-extension-antigravity`.
+
+### Patch Changes
+
+- Updates `@openchamber/sdk` to 2.11.2.
+
 ## 0.13.1
 
 ### Patch Changes

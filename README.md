@@ -49,8 +49,11 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
    If `agy` is already signed in, it reuses that session.
 
 For a manual install, use the [release ZIP](https://github.com/JoseGalRe/openchamber-extension-antigravity/releases/latest),
-its URL, a local build (`pnpm run zip`) or the unpacked npm package `@josegalre/openchamber-extension-antigravity`.
-ZIP and folder installs need manual updates.
+its URL, a local build (`pnpm run zip`) or an unpacked npm package. The primary package is
+[`@josegalre/openchamber-extension-antigravity`](https://www.npmjs.com/package/@josegalre/openchamber-extension-antigravity).
+[`openchamber-extension-antigravity`](https://www.npmjs.com/package/openchamber-extension-antigravity) ships the same
+build under a shorter name. Install only one: both use the `antigravity` extension ID. ZIP and folder installs need
+manual updates.
 
 OpenChamber then lists the plugin in the OpenCode config it manages, and the `antigravity/…` Gemini models show in the
 model picker. For an OpenCode that OpenChamber did not start, use OpenChamber's **Add to global config**, or install
@@ -62,8 +65,9 @@ be on the `PATH` OpenCode runs with; without it `agy` still answers, with no Ope
 If `@josegalre/opencode-plugin-antigravity-acp` is also in your global `opencode.json` or in
 `~/.config/opencode/plugins/`, OpenCode runs that copy and skips the extension's as a duplicate plugin id: keep one of
 the two. OpenChamber's plugin settings expose `models`, `tools`, `toolsPromptMode`, `toolsPromptText`, `autoCompact`,
-`idleTimeout`, `catalogLimit`, `sidebar` and `command`. The defaults keep Gemini only and find `agy` on OpenCode's
-`PATH`. For arrays (`args`, `excludeTools`), configure the npm package in OpenCode instead.
+`autoRetry`, `idleTimeout`, `catalogLimit`, `sidebar` and `command`. The defaults keep Gemini only, leave `autoRetry`
+off, and find `agy` on OpenCode's `PATH`. For arrays (`args`, `excludeTools`), configure the npm package in OpenCode
+instead.
 `command` changes the provider executable only. The panel and quota reader use the CLI on the extension service host.
 
 To try [Context Mode and other editor tools](docs/terms.md#how-can-i-prefer-editor-tools), ask in an interactive

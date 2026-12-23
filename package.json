@@ -1,7 +1,7 @@
 {
   "name": "@josegalre/openchamber-extension-antigravity",
   "type": "module",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Google Antigravity in OpenChamber: the opencode-plugin-antigravity-acp provider and a Usage card read from the agy CLI.",
   "author": "Jose Adolfo Galdamez <jose@galre.dev>",
   "license": "MIT",
@@ -65,8 +65,8 @@
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
-    "@josegalre/opencode-plugin-antigravity-acp": "0.16.1",
-    "@openchamber/sdk": "2.11.0",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.17.0",
+    "@openchamber/sdk": "2.11.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@stylistic/eslint-plugin": "6.1.0",
@@ -183,6 +183,13 @@
             "type": "string",
             "placeholder": "80%",
             "description": "Use a percentage or token count such as 800K. Leave unset for the model default."
+          },
+          {
+            "id": "autoRetry",
+            "label": "Continue once after a terminal 404",
+            "type": "boolean",
+            "default": false,
+            "description": "Sends one visible continue message in the same agy session after agy's NOT_FOUND (code 404) warning. Can spend quota or repeat work. Never retries 429 or other warnings."
           },
           {
             "id": "idleTimeout",
