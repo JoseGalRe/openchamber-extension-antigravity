@@ -1,5 +1,18 @@
 # openchamber-antigravity
 
+## 0.15.0
+
+### Minor Changes
+
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.18.0. OpenChamber now shows `agy` commands, file writes
+  and task updates as `shell`, `write` and `todowrite`. Expand `antigravity.read` and `antigravity.edit` to inspect
+  file reads and replacements. Edit previews include a unified patch when both file versions are available and the
+  change fits the preview limits.
+
+### Patch Changes
+
+- Tool results retain output and command exit codes when `agy` sends them before the final status update.
+
 ## 0.14.0
 
 ### Minor Changes
