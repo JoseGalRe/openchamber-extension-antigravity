@@ -1,7 +1,7 @@
 {
   "name": "@josegalre/openchamber-extension-antigravity",
   "type": "module",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Google Antigravity in OpenChamber: the opencode-plugin-antigravity-acp provider and a Usage card read from the agy CLI.",
   "author": "Jose Adolfo Galdamez <jose@galre.dev>",
   "license": "MIT",
@@ -65,7 +65,7 @@
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
-    "@josegalre/opencode-plugin-antigravity-acp": "0.18.0",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.19.0",
     "@openchamber/sdk": "2.11.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
@@ -183,6 +183,13 @@
             "type": "string",
             "placeholder": "80%",
             "description": "Use a percentage or token count such as 800K. Leave unset for the model default."
+          },
+          {
+            "id": "allowSubagents",
+            "label": "Allow subagents",
+            "type": "boolean",
+            "default": false,
+            "description": "Let OpenCode delegate tasks to Antigravity in separate ACP sessions. These tasks use your Antigravity quota. Background generation stays off."
           },
           {
             "id": "autoRetry",
