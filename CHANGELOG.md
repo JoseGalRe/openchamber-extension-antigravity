@@ -1,5 +1,22 @@
 # openchamber-antigravity
 
+<!-- cspell:words cemarta -->
+
+## 0.16.0
+
+### Minor Changes
+
+- Enable **Allow subagents** in the extension's OpenCode plugin settings to delegate tasks to Antigravity.
+  Each child session has its own `agy acp` conversation and uses your Antigravity quota. The setting is off by
+  default. Thanks to [@cemarta7](https://github.com/cemarta7) for
+  [#6](https://github.com/JoseGalRe/openchamber-extension-antigravity/pull/6).
+
+### Patch Changes
+
+- The bundled `@josegalre/opencode-plugin-antigravity-acp` 0.19.0 filters out messages OpenCode marks as
+  automations, including in child sessions and after automatic compaction.
+- OpenCode's system updates and instruction notices no longer interrupt an Antigravity turn waiting for a tool result.
+
 ## 0.15.0
 
 ### Minor Changes
