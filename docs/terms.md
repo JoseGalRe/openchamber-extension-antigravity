@@ -23,8 +23,8 @@ OpenCode calls the integration a provider. The important distinction is what hap
 3. The plugin uses the prompt extension only when the agent advertises it. It does not replace the agent's
    instructions with OpenCode's system prompt or replay OpenCode's history as instructions.
 
-The plugin limits subscription use more narrowly than §6: interactive turns only. It refuses background
-generation and subagents, keeps automatic compaction local and uses the agent's own `/compact` on manual
+The plugin accepts interactive turns by default. **Allow subagents** also permits delegated tasks through `agy acp`.
+The plugin refuses background generation, keeps automatic compaction local and uses the agent's own `/compact` on manual
 compaction. A scheduler can submit a message indistinguishable from a user's. Do not target this provider from
 scheduled jobs or other automated loops. See the [plugin's rules](https://github.com/JoseGalRe/opencode-plugin-antigravity-acp/blob/main/docs/terms.md).
 

@@ -238,6 +238,7 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
           id: 'toolsPromptText',
           type: 'string',
         }),
+        expect.objectContaining({ default: false, id: 'allowSubagents', type: 'boolean' }),
         expect.objectContaining({ default: false, id: 'autoRetry', type: 'boolean' }),
       ]),
     });

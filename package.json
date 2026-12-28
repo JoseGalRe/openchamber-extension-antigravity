@@ -185,6 +185,13 @@
             "description": "Use a percentage or token count such as 800K. Leave unset for the model default."
           },
           {
+            "id": "allowSubagents",
+            "label": "Allow subagents",
+            "type": "boolean",
+            "default": false,
+            "description": "Let OpenCode delegate tasks to Antigravity in separate ACP sessions. These tasks use your Antigravity quota. Background generation stays off."
+          },
+          {
             "id": "autoRetry",
             "label": "Continue once after a terminal 404",
             "type": "boolean",
