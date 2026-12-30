@@ -2,6 +2,14 @@
 
 <!-- cspell:words cemarta -->
 
+## 0.17.1
+
+### Patch Changes
+
+- On Windows, the `agy` background updater could block extension updates with `swap-failed`. The service now
+  starts `agy` outside the extension folder. If an updater from an earlier version is still running, let it
+  finish before retrying the update. See [#7](https://github.com/JoseGalRe/openchamber-extension-antigravity/issues/7).
+
 ## 0.17.0
 
 ### Minor Changes
