@@ -66,9 +66,9 @@
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
     "@josegalre/opencode-plugin-antigravity-acp": "0.19.0",
-    "@openchamber/sdk": "2.11.2",
+    "@openchamber/sdk": "2.12.1",
     "@solidjs/vite-plugin": "3.0.1",
-    "@solidjs/web": "2.0.5",
+    "@solidjs/web": "2.0.6",
     "@stylistic/eslint-plugin": "6.1.0",
     "@types/node": "26.6.12",
     "@typescript-eslint/eslint-plugin": "8.74.0",
@@ -92,8 +92,8 @@
     "fflate": "0.8.4",
     "globals": "17.15.0",
     "happy-dom": "21.0.4",
-    "solid-js": "2.0.5",
-    "vite-plus": "1.11.0",
+    "solid-js": "2.0.6",
+    "vite-plus": "1.12.0",
     "zod": "4.6.7"
   },
   "openchamber": {
