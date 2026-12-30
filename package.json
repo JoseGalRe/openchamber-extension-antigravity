@@ -1,7 +1,7 @@
 {
   "name": "@josegalre/openchamber-extension-antigravity",
   "type": "module",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Google Antigravity in OpenChamber: the opencode-plugin-antigravity-acp provider and a Usage card read from the agy CLI.",
   "author": "Jose Adolfo Galdamez <jose@galre.dev>",
   "license": "MIT",
@@ -65,10 +65,10 @@
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
-    "@josegalre/opencode-plugin-antigravity-acp": "0.19.0",
-    "@openchamber/sdk": "2.11.2",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.20.1",
+    "@openchamber/sdk": "2.12.1",
     "@solidjs/vite-plugin": "3.0.1",
-    "@solidjs/web": "2.0.5",
+    "@solidjs/web": "2.0.6",
     "@stylistic/eslint-plugin": "6.1.0",
     "@types/node": "26.6.12",
     "@typescript-eslint/eslint-plugin": "8.74.0",
@@ -92,8 +92,8 @@
     "fflate": "0.8.4",
     "globals": "17.15.0",
     "happy-dom": "21.0.4",
-    "solid-js": "2.0.5",
-    "vite-plus": "1.11.0",
+    "solid-js": "2.0.6",
+    "vite-plus": "1.12.0",
     "zod": "4.6.7"
   },
   "openchamber": {
@@ -167,7 +167,7 @@
               { "value": "default", "label": "Default guidance" },
               { "value": "append", "label": "Append to default guidance" },
               { "value": "override", "label": "Override default guidance" },
-              { "value": "off", "label": "Off (no guidance or Code Mode catalog)" }
+              { "value": "off", "label": "Off (no guidance or catalogs)" }
             ]
           },
           {
@@ -207,7 +207,8 @@
           },
           {
             "id": "catalogLimit",
-            "label": "Code Mode catalog character limit",
+            "label": "Character limit per catalog",
+            "description": "Applies separately to the Code Mode catalog and the list of available skill IDs.",
             "type": "number",
             "default": 4096,
             "min": 1,
