@@ -65,7 +65,7 @@
     "@e18e/eslint-plugin": "0.8.1",
     "@eslint/js": "10.0.1",
     "@josegalre/code-standards-eslint": "0.2.2",
-    "@josegalre/opencode-plugin-antigravity-acp": "0.19.0",
+    "@josegalre/opencode-plugin-antigravity-acp": "0.20.1",
     "@openchamber/sdk": "2.12.1",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.6",
@@ -167,7 +167,7 @@
               { "value": "default", "label": "Default guidance" },
               { "value": "append", "label": "Append to default guidance" },
               { "value": "override", "label": "Override default guidance" },
-              { "value": "off", "label": "Off (no guidance or Code Mode catalog)" }
+              { "value": "off", "label": "Off (no guidance or catalogs)" }
             ]
           },
           {
@@ -207,7 +207,8 @@
           },
           {
             "id": "catalogLimit",
-            "label": "Code Mode catalog character limit",
+            "label": "Character limit per catalog",
+            "description": "Applies separately to the Code Mode catalog and the list of available skill IDs.",
             "type": "number",
             "default": 4096,
             "min": 1,

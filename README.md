@@ -32,7 +32,7 @@ connects OpenCode to `agy acp`. Antigravity runs the agent; OpenCode shows the c
 ## Install
 
 1. Install the [Antigravity CLI](https://antigravity.google/docs/install/?tab=cli) (`agy`) on the machine running
-   OpenChamber. We recommend 1.5.32 or later. See the
+   OpenChamber. We recommend 1.6.6 or later. See the
    [Antigravity CLI changelog](https://raw.githubusercontent.com/google-antigravity/antigravity-cli/refs/heads/main/CHANGELOG.md).
 2. In OpenChamber 2.10.2 or later, open **Settings → Extensions** and add this Git URL for update notifications:
 
@@ -90,8 +90,11 @@ With tool sharing enabled, enter **Custom instructions** first, then choose **Op
 
 - **Default** uses the plugin's guidance and ignores the text field.
 - **Append** adds your text after the plugin's guidance. **Override** replaces only that guidance, not `agy`'s system
-  instructions. Both require nonblank text and keep the Code Mode catalog.
-- **Off** omits both the guidance and the catalog. Tool sharing stays enabled.
+  instructions. Both require nonblank text and keep the Code Mode and skill catalogs.
+- **Off** omits the guidance and both catalogs. Tool sharing stays enabled.
+
+**Character limit per catalog** (`catalogLimit`, default 4,096) applies separately to the Code Mode catalog
+in `execute` and the list of available OpenCode skill IDs in `skill`. The list excludes manual-only skills.
 
 Start a new conversation to apply the change. Custom instructions require plugin 0.16.0 or later.
 Check **Diagnostics** for the bundled plugin version.

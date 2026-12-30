@@ -3,6 +3,20 @@
 What was checked in the OpenChamber source or by running the real binaries, with the version and date of each check.
 Recheck a fact before relying on it after an upgrade, and add what you verify here.
 
+## Extension 0.17.0 and plugin 0.20.1 (2026-12-30)
+
+- The built service's `GET /diagnostics` reported extension 0.17.0, bundled plugin 0.20.1 and `agy` 1.6.6 on
+  Linux. Both plugin bundles in the ZIP matched the npm package byte for byte. The eleven plugin options kept
+  their IDs, types and defaults from 0.16.0.
+- SDKs 2.11.2 and 2.12.1 parsed the ZIP manifest. Comparing the [2.11.2 and 2.12.1 sources](https://github.com/openchamber/openchamber/compare/v2.11.2...v2.12.1)
+  showed identical `opencode-plugin-schemas.ts`, `status-control-schemas.ts` and `status-view-schemas.ts`.
+- With plugin 0.20.0, OpenCode 2.7.0 `run --standalone` and `fake-agy`, a separate test plugin added
+  messages through the global `experimental.step` hook. ACP received the unmarked text and text marked with
+  a custom `metadata.source` alongside the user's input. The plugin filtered out `source: "automation"`.
+  The `context` hook saw all four messages as `role: "user"`; `session.context()` identified the three added
+  messages as `synthetic` with matching IDs. With 0.20.1 only the user's input reached ACP. This test used
+  no real model.
+
 ## OpenChamber SDK 2.11.2 (2026-12-23)
 
 - `parseManifestJson` returned identical manifests and versions for the extension's `0.13.1` package with and
