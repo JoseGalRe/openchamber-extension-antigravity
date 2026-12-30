@@ -3,6 +3,17 @@
 What was checked in the OpenChamber source or by running the real binaries, with the version and date of each check.
 Recheck a fact before relying on it after an upgrade, and add what you verify here.
 
+## OpenChamber 2.12.1 on extension updates (2026-12-30)
+
+- The [service launcher](https://github.com/openchamber/openchamber/blob/v2.12.1/packages/web/server/lib/guests/service.ts#L479-L506)
+  starts the service in `packageRoot`. It first creates `OPENCHAMBER_SERVICE_DATA_DIR` under
+  [`guest-data/<id>`](https://github.com/openchamber/openchamber/blob/v2.12.1/packages/web/server/lib/guests/storage.ts#L18),
+  outside the checkout. The [update](https://github.com/openchamber/openchamber/blob/v2.12.1/packages/web/server/lib/guests/updates.ts#L393-L400)
+  stops the service before swapping the checkout.
+- [Issue #7](https://github.com/JoseGalRe/openchamber-extension-antigravity/issues/7) reports that a detached
+  `agy` updater held the checkout open on Windows 11. On Linux a simulated CLI and its detached child inherited
+  the service's working directory. The Windows rename failure was not reproduced locally.
+
 ## Extension 0.17.0 and plugin 0.20.1 (2026-12-30)
 
 - The built service's `GET /diagnostics` reported extension 0.17.0, bundled plugin 0.20.1 and `agy` 1.6.6 on

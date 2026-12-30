@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve as resolvePath } from 'node:path';
 
 import { t } from 'openchamber/i18n/i18n.ts';
 
@@ -43,10 +44,15 @@ const URL_IDLE_MS = 500;
 const URL_PATTERN = /https:\/\/[^\s"'<>]+/g;
 
 /**
- * The prefix of the variables OpenChamber hands its Service (`OPENCHAMBER_SERVICE_PORT`, `OPENCHAMBER_SERVICE_TOKEN`);
- * `agy` never gets them.
+ * The prefix of the variables OpenChamber hands its Service. None enter `agy`'s environment.
  */
 const SERVICE_VARIABLE_PREFIX = 'OPENCHAMBER_SERVICE_';
+
+/**
+ * A detached `agy` updater can outlive the service. On Windows its working directory would keep OpenChamber
+ * from renaming the extension during an update.
+ */
+const AGY_CWD = process.env.OPENCHAMBER_SERVICE_DATA_DIR || tmpdir();
 
 /**
  * Punctuation that ends a sentence around a URL rather than the URL itself.
@@ -108,7 +114,7 @@ export async function findAgy(env: NodeJS.ProcessEnv): Promise<AgyBinary | null>
   }
 
   for (const directory of directories) {
-    const path = join(directory, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    const path = resolvePath(directory, process.platform === 'win32' ? 'agy.exe' : 'agy');
     const stats = await executableStats(path);
 
     if (stats) {
@@ -325,7 +331,12 @@ export function runAgyArgs(
   let timer: NodeJS.Timeout | undefined;
   let killTimer: NodeJS.Timeout | undefined;
 
-  const child = spawn(binary.path, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const child = spawn(binary.path, args, {
+    cwd: AGY_CWD,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
 
   function settle(run: AgyRun): void {
     if (isSettled) {
@@ -451,6 +462,7 @@ export function startAgyLogin(
   const done = Promise.withResolvers<AgyLoginState>();
 
   const child = spawn(binary.path, ['login', '--no-browser'], {
+    cwd: AGY_CWD,
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,

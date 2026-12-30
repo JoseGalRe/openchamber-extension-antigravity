@@ -1,7 +1,7 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -66,6 +66,14 @@ describe.skipIf(process.platform === 'win32')('findAgy', () => {
     });
 
     await expect(findAgy({ HOME: join(folder, 'home'), PATH: '/nowhere' })).resolves.toMatchObject({ path: local });
+  });
+
+  it('resolves a relative PATH entry before agy changes working directory', async () => {
+    const folder = await scratch();
+    const path = await installAgy(folder, 'bin');
+    const directory = relative(process.cwd(), join(folder, 'bin'));
+
+    await expect(findAgy({ PATH: directory })).resolves.toMatchObject({ path });
   });
 
   it('finds nothing where there is no executable agy', async () => {
@@ -247,6 +255,7 @@ describe('findUserRuntimeDir and agyEnvironment', () => {
 
   it('never hands agy OpenChamber’s service variables', () => {
     const env = {
+      OPENCHAMBER_SERVICE_DATA_DIR: '/guest-data/antigravity',
       OPENCHAMBER_SERVICE_PORT: '4100',
       OPENCHAMBER_SERVICE_TOKEN: 'secret',
       PATH: '/usr/bin',
@@ -302,6 +311,43 @@ describe('findCompleteUrls and firstNonEmptyLine', () => {
 describe('printArgs', () => {
   it('asks for JSON with agy’s own time limit', () => {
     expect(printArgs('/usage', 7)).toEqual(['--print', '/usage', '--output-format', 'json', '--print-timeout', '7s']);
+  });
+});
+
+describe('agy working directory', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each(['service data', 'temporary'])('runs commands and login in the %s folder', async (source) => {
+    const folder = await scratch();
+    const dataDir = source === 'service data' ? folder : undefined;
+    const expected = await realpath(dataDir ?? tmpdir());
+    const probe = join(folder, 'cwd.mts');
+    const log = join(folder, 'cwd.log');
+
+    // Preload the probe before Node interprets agy's arguments, including login --no-browser.
+    await writeFile(probe, String.raw`
+      import { appendFileSync } from 'node:fs';
+
+      appendFileSync(process.env.LOG, process.cwd() + '\n');
+      process.exit(0);
+    `);
+
+    vi.stubEnv('OPENCHAMBER_SERVICE_DATA_DIR', dataDir);
+    vi.resetModules();
+
+    const cli = await import('./cli.ts');
+
+    const binary = { identity: 'node', path: process.execPath };
+
+    const env = { LOG: log, NODE_OPTIONS: `--import=${pathToFileURL(probe).href}` };
+
+    await cli.runAgyArgs(binary, ['usage', '--json'], 5000, env);
+    await cli.startAgyLogin(binary, env, 5000).done;
+
+    await expect(readFile(log, 'utf8')).resolves.toBe(`${expected}\n${expected}\n`);
   });
 });
 
