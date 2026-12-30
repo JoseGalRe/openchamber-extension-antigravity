@@ -2,6 +2,23 @@
 
 <!-- cspell:words cemarta -->
 
+## 0.17.0
+
+### Minor Changes
+
+- Bundles `@josegalre/opencode-plugin-antigravity-acp` 0.20.1. `agy` can discover available OpenCode skill IDs
+  through the shared `skill` tool. **Character limit per catalog** applies separately to skills and Code Mode.
+- Full reads of `skills/<name>/SKILL.md` appear as `antigravity.skill` in the conversation.
+
+### Patch Changes
+
+- Updates the OpenChamber SDK to 2.12.1, including its fix for text field help after validation errors.
+- Context from OpenCode's `experimental.step` hook stays out of `agy` prompts and no longer interrupts tool calls.
+- Tool sharing on Windows uses a named pipe to avoid `EACCES` when opening the bridge.
+- Text and reasoning blocks close when each model step ends, even while a background command is running.
+- Automatic compaction preserves pending tool results, including parallel calls and embedded images. Manual
+  compaction ends a waiting turn without sending an extra prompt to `agy`.
+
 ## 0.16.0
 
 ### Minor Changes
